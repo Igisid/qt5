@@ -71,47 +71,67 @@ impl QDate {
     }
 
     pub fn year(self) -> i32 {
-        if !self.is_valid() { return 0; }
+        if !self.is_valid() {
+            return 0;
+        }
         parts_from_julian(self.jd).0
     }
 
     pub fn month(self) -> i32 {
-        if !self.is_valid() { return 0; }
+        if !self.is_valid() {
+            return 0;
+        }
         parts_from_julian(self.jd).1
     }
 
     pub fn day(self) -> i32 {
-        if !self.is_valid() { return 0; }
+        if !self.is_valid() {
+            return 0;
+        }
         parts_from_julian(self.jd).2
     }
 
     pub fn day_of_week(self) -> i32 {
-        if !self.is_valid() { return 0; }
+        if !self.is_valid() {
+            return 0;
+        }
         // Qt: qMod<7>(jd) + 1, Monday=1..Sunday=7
         (floor_mod(self.jd, 7) as i32) + 1
     }
 
     pub fn day_of_year(self) -> i32 {
-        if !self.is_valid() { return 0; }
+        if !self.is_valid() {
+            return 0;
+        }
         let (y, _m, _d) = parts_from_julian(self.jd);
         let jan1 = julian_from_parts(y, 1, 1).unwrap_or(self.jd);
         (self.jd - jan1) as i32 + 1
     }
 
     pub fn days_in_month(self) -> i32 {
-        if !self.is_valid() { return 0; }
+        if !self.is_valid() {
+            return 0;
+        }
         let (y, m, _) = parts_from_julian(self.jd);
         month_length(m, y)
     }
 
     pub fn days_in_year(self) -> i32 {
-        if !self.is_valid() { return 0; }
+        if !self.is_valid() {
+            return 0;
+        }
         let (y, _, _) = parts_from_julian(self.jd);
-        if leap_test(y) { 366 } else { 365 }
+        if leap_test(y) {
+            366
+        } else {
+            365
+        }
     }
 
     pub fn add_days(self, days: i64) -> Self {
-        if !self.is_valid() { return Self::null(); }
+        if !self.is_valid() {
+            return Self::null();
+        }
         // Qt saturates/returns null on overflow outside valid range.
         match self.jd.checked_add(days) {
             Some(jd) => Self::from_julian_day(jd),
@@ -120,13 +140,17 @@ impl QDate {
     }
 
     pub fn add_months(self, months: i32) -> Self {
-        if !self.is_valid() { return Self::null(); }
+        if !self.is_valid() {
+            return Self::null();
+        }
         let (y, m, d) = parts_from_julian(self.jd);
         add_months_parts(y, m, d, months)
     }
 
     pub fn add_years(self, years: i32) -> Self {
-        if !self.is_valid() { return Self::null(); }
+        if !self.is_valid() {
+            return Self::null();
+        }
         let (y, m, d) = parts_from_julian(self.jd);
         // Adding years can overflow i32 year in extreme ranges; clamp via i64.
         let ny = (y as i64) + (years as i64);
@@ -139,25 +163,35 @@ impl QDate {
     }
 
     pub fn days_to(self, other: Self) -> i64 {
-        if !self.is_valid() || !other.is_valid() { return 0; }
+        if !self.is_valid() || !other.is_valid() {
+            return 0;
+        }
         other.jd - self.jd
     }
 
     pub fn to_unix_epoch_days(self) -> Option<i64> {
-        if !self.is_valid() { return None; }
+        if !self.is_valid() {
+            return None;
+        }
         Some(self.jd - UNIX_EPOCH_JD)
     }
 }
 
 fn leap_test(year: i32) -> bool {
-    if year == 0 { return false; } // Qt: Unspecified; 0 is invalid in Gregorian anyway
+    if year == 0 {
+        return false;
+    } // Qt: Unspecified; 0 is invalid in Gregorian anyway
     let mut y = year;
-    if y < 1 { y += 1; } // No year 0: -1, -5 etc are leap years
+    if y < 1 {
+        y += 1;
+    } // No year 0: -1, -5 etc are leap years
     (y % 4 == 0) && (y % 100 != 0 || y % 400 == 0)
 }
 
 fn month_length(month: i32, year: i32) -> i32 {
-    if month < 1 || month > 12 { return 0; }
+    if month < 1 || month > 12 {
+        return 0;
+    }
     if month == 2 {
         return if leap_test(year) { 29 } else { 28 };
     }
@@ -170,24 +204,40 @@ fn valid_parts(year: i32, month: i32, day: i32) -> bool {
 
 fn floor_div(a: i64, b: i64) -> i64 {
     // b > 0
-    if a >= 0 { a / b } else { -(((-a) + b - 1) / b) }
+    if a >= 0 {
+        a / b
+    } else {
+        -(((-a) + b - 1) / b)
+    }
 }
 
 fn floor_mod(a: i64, b: i64) -> i64 {
     let r = a % b;
-    if r < 0 { r + b } else { r }
+    if r < 0 {
+        r + b
+    } else {
+        r
+    }
 }
 
-fn div4(y: i64) -> i64 { floor_div(y, 4) }
-fn div100(y: i64) -> i64 { floor_div(y, 100) }
-fn div400(y: i64) -> i64 { floor_div(y, 400) }
+fn div4(y: i64) -> i64 {
+    floor_div(y, 4)
+}
+fn div100(y: i64) -> i64 {
+    floor_div(y, 100)
+}
+fn div400(y: i64) -> i64 {
+    floor_div(y, 400)
+}
 
 fn julian_from_parts(year: i32, month: i32, day: i32) -> Option<i64> {
     if !valid_parts(year, month, day) {
         return None;
     }
     let mut y = year as i64;
-    if y < 0 { y += 1; } // no year 0
+    if y < 0 {
+        y += 1;
+    } // no year 0
     let mut m = month as i64 - 3; // March = 0
     if m < 0 {
         y -= 1;
@@ -197,7 +247,11 @@ fn julian_from_parts(year: i32, month: i32, day: i32) -> Option<i64> {
     let day_in_year = (FIVE_MONTHS * m + 2) / 5;
     let from_year = 365 * y + div4(y) - div100(y) + div400(y);
     let jd = from_year + day_in_year + (day as i64) + BASE_JD;
-    if jd >= MIN_JD && jd <= MAX_JD { Some(jd) } else { None }
+    if jd >= MIN_JD && jd <= MAX_JD {
+        Some(jd)
+    } else {
+        None
+    }
 }
 
 fn parts_from_julian(jd: i64) -> (i32, i32, i32) {
@@ -240,7 +294,11 @@ fn add_months_parts(y: i32, m: i32, d: i32, months: i32) -> QDate {
 }
 
 fn floor_div_i64(a: i64, b: i64) -> i64 {
-    if a >= 0 { a / b } else { -(((-a) + b - 1) / b) }
+    if a >= 0 {
+        a / b
+    } else {
+        -(((-a) + b - 1) / b)
+    }
 }
 
 #[cfg(test)]
@@ -276,7 +334,7 @@ mod tests {
         assert!(!QDate::is_leap_year(1900));
         assert!(QDate::is_leap_year(2024));
         assert!(!QDate::is_leap_year(2023));
-        assert!(QDate::is_leap_year(-1));  // 1 BCE is leap in proleptic Gregorian per Qt
+        assert!(QDate::is_leap_year(-1)); // 1 BCE is leap in proleptic Gregorian per Qt
         assert!(!QDate::is_leap_year(-101));
     }
 

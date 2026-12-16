@@ -1,7 +1,7 @@
 use std::os::raw::{c_char, c_void};
 
 /// Opaque handle for Rust-owned QByteArray.
-/// 
+///
 /// The C++ layer receives this as `void*` through the FFI.
 /// Lifetime is managed through explicit create/destroy pairs.
 #[repr(transparent)]
@@ -40,7 +40,11 @@ pub enum FfiStatus {
 
 impl From<bool> for FfiStatus {
     fn from(success: bool) -> Self {
-        if success { FfiStatus::Ok } else { FfiStatus::ErrorNullPointer }
+        if success {
+            FfiStatus::Ok
+        } else {
+            FfiStatus::ErrorNullPointer
+        }
     }
 }
 

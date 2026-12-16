@@ -7,9 +7,9 @@
 //! All functions are panic-safe — Rust panics are caught and converted to error statuses.
 
 use crate::qmetatype::{
-    self, find_type_by_name, get_descriptor, get_type_alignment, get_type_flags,
-    get_type_size, init_registry, is_type_registered, lock_registry, TypeDescriptor,
-    TypeFlags, TypeOperationsHandle, QmtTypeOperations,
+    self, find_type_by_name, get_descriptor, get_type_alignment, get_type_flags, get_type_size,
+    init_registry, is_type_registered, lock_registry, QmtTypeOperations, TypeDescriptor, TypeFlags,
+    TypeOperationsHandle,
 };
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
@@ -205,7 +205,13 @@ pub extern "C" fn qmt_register_type(
         let ops_handle = TypeOperationsHandle::new(operations as *const c_void);
 
         let mut reg = lock_registry();
-        reg.register_custom_type(&name_str, ops.size as usize, ops.alignment as usize, flags, ops_handle)
+        reg.register_custom_type(
+            &name_str,
+            ops.size as usize,
+            ops.alignment as usize,
+            flags,
+            ops_handle,
+        )
     })
     .unwrap_or(0)
 }
@@ -237,7 +243,9 @@ pub extern "C" fn qmt_get_type_operations(type_id: c_int) -> *const c_void {
 #[unsafe(no_mangle)]
 pub extern "C" fn qmt_create(type_id: c_int, copy: *const c_void) -> *mut c_void {
     catch_unwind(|| {
-        let Some(desc) = get_descriptor(type_id) else { return std::ptr::null_mut() };
+        let Some(desc) = get_descriptor(type_id) else {
+            return std::ptr::null_mut();
+        };
         if !desc.is_registered || desc.size == 0 {
             return std::ptr::null_mut();
         }
@@ -270,7 +278,9 @@ pub extern "C" fn qmt_destroy(type_id: c_int, data: *mut c_void) {
         if data.is_null() {
             return;
         }
-        let Some(desc) = get_descriptor(type_id) else { return };
+        let Some(desc) = get_descriptor(type_id) else {
+            return;
+        };
         if !desc.is_registered || desc.size == 0 {
             return;
         }
@@ -343,11 +353,7 @@ pub extern "C" fn qmt_move(type_id: c_int, dst: *mut c_void, src: *mut c_void) -
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn qmt_equals(
-    type_id: c_int,
-    lhs: *const c_void,
-    rhs: *const c_void,
-) -> c_int {
+pub extern "C" fn qmt_equals(type_id: c_int, lhs: *const c_void, rhs: *const c_void) -> c_int {
     catch_unwind(|| {
         if lhs.is_null() || rhs.is_null() {
             return -1;

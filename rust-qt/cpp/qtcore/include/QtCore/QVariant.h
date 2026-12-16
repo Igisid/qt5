@@ -304,8 +304,8 @@ public:
         if constexpr (std::is_same_v<U, QVariant>) {
             return *this;
         } else {
-            if (const T *ptr = get_if<T>(this))
-                return *ptr;
+            if (variantHoldsType<T>(this))
+                return *static_cast<const T *>(this->constData());
             return T{};
         }
     }
@@ -317,11 +317,11 @@ public:
         if constexpr (std::is_same_v<U, QVariant>) {
             return std::move(*this);
         } else {
-            if (T *ptr = get_if<T>(this)) {
+            if (variantHoldsType<T>(this)) {
                 if constexpr (std::is_move_constructible_v<T>)
-                    return std::move(*ptr);
+                    return std::move(*static_cast<T *>(this->data()));
                 else
-                    return *ptr;
+                    return *static_cast<T *>(this->data());
             }
             return T{};
         }

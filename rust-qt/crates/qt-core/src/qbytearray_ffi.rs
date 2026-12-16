@@ -16,7 +16,7 @@ impl QByteArrayHandle {
     pub const fn null() -> Self {
         QByteArrayHandle(std::ptr::null_mut())
     }
-    
+
     #[inline]
     pub fn is_null(&self) -> bool {
         self.0.is_null()
@@ -32,7 +32,8 @@ pub extern "C" fn qba_new() -> QByteArrayHandle {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let ba = crate::QByteArray::null();
         QByteArrayHandle(Box::into_raw(Box::new(ba)) as *mut c_void)
-    })).unwrap_or_else(|_| QByteArrayHandle::null())
+    }))
+    .unwrap_or_else(|_| QByteArrayHandle::null())
 }
 
 /// Create a QByteArray from a C string (null-terminated).
@@ -44,9 +45,11 @@ pub extern "C" fn qba_new() -> QByteArrayHandle {
 #[unsafe(no_mangle)]
 pub extern "C" fn qba_new_from_cstr(data: *const c_char) -> QByteArrayHandle {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let ba = crate::qbytearray::QByteArray::from_cstr(data).unwrap_or_else(crate::qbytearray::QByteArray::null);
+        let ba = crate::qbytearray::QByteArray::from_cstr(data)
+            .unwrap_or_else(crate::qbytearray::QByteArray::null);
         QByteArrayHandle(Box::into_raw(Box::new(ba)) as *mut c_void)
-    })).unwrap_or_else(|_| QByteArrayHandle::null())
+    }))
+    .unwrap_or_else(|_| QByteArrayHandle::null())
 }
 
 /// Create a QByteArray from a byte buffer (with explicit length).
@@ -58,9 +61,11 @@ pub extern "C" fn qba_new_from_cstr(data: *const c_char) -> QByteArrayHandle {
 #[unsafe(no_mangle)]
 pub extern "C" fn qba_new_from_ptr(data: *const u8, len: usize) -> QByteArrayHandle {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let ba = crate::qbytearray::QByteArray::from_ptr(data, len).unwrap_or_else(crate::qbytearray::QByteArray::null);
+        let ba = crate::qbytearray::QByteArray::from_ptr(data, len)
+            .unwrap_or_else(crate::qbytearray::QByteArray::null);
         QByteArrayHandle(Box::into_raw(Box::new(ba)) as *mut c_void)
-    })).unwrap_or_else(|_| QByteArrayHandle::null())
+    }))
+    .unwrap_or_else(|_| QByteArrayHandle::null())
 }
 
 /// Clone a QByteArray.
@@ -77,7 +82,8 @@ pub extern "C" fn qba_clone(handle: QByteArrayHandle) -> QByteArrayHandle {
         let ba_ptr = handle.0 as *mut crate::qbytearray::QByteArray;
         let cloned = unsafe { (*ba_ptr).clone_inner() };
         QByteArrayHandle(Box::into_raw(Box::new(cloned)) as *mut c_void)
-    })).unwrap_or_else(|_| QByteArrayHandle::null())
+    }))
+    .unwrap_or_else(|_| QByteArrayHandle::null())
 }
 
 /// Destroy a QByteArray and free its memory.
@@ -90,7 +96,8 @@ pub extern "C" fn qba_destroy(handle: QByteArrayHandle) {
         if !handle.is_null() {
             let _ = unsafe { Box::from_raw(handle.0 as *mut crate::qbytearray::QByteArray) };
         }
-    })).ok();
+    }))
+    .ok();
 }
 
 /// Get the size of a QByteArray in bytes.
@@ -100,10 +107,13 @@ pub extern "C" fn qba_destroy(handle: QByteArrayHandle) {
 #[unsafe(no_mangle)]
 pub extern "C" fn qba_size(handle: QByteArrayHandle) -> std::os::raw::c_int {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if handle.is_null() { return 0; }
+        if handle.is_null() {
+            return 0;
+        }
         let ba_ptr = handle.0 as *mut crate::qbytearray::QByteArray;
         unsafe { (*ba_ptr).size() as std::os::raw::c_int }
-    })).unwrap_or(0)
+    }))
+    .unwrap_or(0)
 }
 
 /// Check if a QByteArray is empty (size == 0).
@@ -113,10 +123,13 @@ pub extern "C" fn qba_size(handle: QByteArrayHandle) -> std::os::raw::c_int {
 #[unsafe(no_mangle)]
 pub extern "C" fn qba_is_empty(handle: QByteArrayHandle) -> std::os::raw::c_int {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if handle.is_null() { return 1; }
+        if handle.is_null() {
+            return 1;
+        }
         let ba_ptr = handle.0 as *mut crate::qbytearray::QByteArray;
         (unsafe { (*ba_ptr).is_empty() } as std::os::raw::c_int)
-    })).unwrap_or(1)
+    }))
+    .unwrap_or(1)
 }
 
 /// Check if a QByteArray is null (default-constructed).
@@ -126,10 +139,13 @@ pub extern "C" fn qba_is_empty(handle: QByteArrayHandle) -> std::os::raw::c_int 
 #[unsafe(no_mangle)]
 pub extern "C" fn qba_is_null(handle: QByteArrayHandle) -> std::os::raw::c_int {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if handle.is_null() { return 1; }
+        if handle.is_null() {
+            return 1;
+        }
         let ba_ptr = handle.0 as *mut crate::qbytearray::QByteArray;
         (unsafe { (*ba_ptr).is_null() } as std::os::raw::c_int)
-    })).unwrap_or(1)
+    }))
+    .unwrap_or(1)
 }
 
 /// Get a pointer to the constant data.
@@ -150,7 +166,8 @@ pub extern "C" fn qba_const_data(handle: QByteArrayHandle) -> *const c_char {
         }
         let ba_ptr = handle.0 as *mut crate::qbytearray::QByteArray;
         unsafe { (*ba_ptr).const_data() }
-    })).unwrap_or_else(|_| {
+    }))
+    .unwrap_or_else(|_| {
         static EMPTY: u8 = 0;
         &EMPTY as *const u8 as *const c_char
     })
@@ -164,11 +181,14 @@ pub extern "C" fn qba_const_data(handle: QByteArrayHandle) -> *const c_char {
 #[unsafe(no_mangle)]
 pub extern "C" fn qba_data(handle: QByteArrayHandle) -> *mut u8 {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if handle.is_null() { return std::ptr::null_mut(); }
+        if handle.is_null() {
+            return std::ptr::null_mut();
+        }
         let ba_ptr = handle.0 as *mut QByteArray;
         let d = unsafe { (*ba_ptr).data() };
         d as *mut u8
-    })).unwrap_or_else(|_| std::ptr::null_mut())
+    }))
+    .unwrap_or_else(|_| std::ptr::null_mut())
 }
 
 /// Append a byte to the QByteArray.
@@ -178,10 +198,13 @@ pub extern "C" fn qba_data(handle: QByteArrayHandle) -> *mut u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn qba_append_byte(handle: QByteArrayHandle, byte: u8) {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if handle.is_null() { return; }
+        if handle.is_null() {
+            return;
+        }
         let ba_ptr = handle.0 as *mut crate::qbytearray::QByteArray;
         unsafe { (*ba_ptr).append_byte(byte) }
-    })).ok();
+    }))
+    .ok();
 }
 
 /// Append bytes from a buffer.
@@ -192,11 +215,14 @@ pub extern "C" fn qba_append_byte(handle: QByteArrayHandle, byte: u8) {
 #[unsafe(no_mangle)]
 pub extern "C" fn qba_append(handle: QByteArrayHandle, data: *const u8, len: usize) {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if handle.is_null() || data.is_null() { return; }
+        if handle.is_null() || data.is_null() {
+            return;
+        }
         let slice = unsafe { std::slice::from_raw_parts(data, len) };
         let ba_ptr = handle.0 as *mut crate::qbytearray::QByteArray;
         unsafe { (*ba_ptr).append_slice(slice) }
-    })).ok();
+    }))
+    .ok();
 }
 
 /// Clear the QByteArray (set size to 0).
@@ -206,10 +232,13 @@ pub extern "C" fn qba_append(handle: QByteArrayHandle, data: *const u8, len: usi
 #[unsafe(no_mangle)]
 pub extern "C" fn qba_clear(handle: QByteArrayHandle) {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if handle.is_null() { return; }
+        if handle.is_null() {
+            return;
+        }
         let ba_ptr = handle.0 as *mut crate::qbytearray::QByteArray;
         unsafe { (*ba_ptr).clear() }
-    })).ok();
+    }))
+    .ok();
 }
 
 /// Resize the QByteArray.
@@ -222,10 +251,13 @@ pub extern "C" fn qba_clear(handle: QByteArrayHandle) {
 #[unsafe(no_mangle)]
 pub extern "C" fn qba_resize(handle: QByteArrayHandle, new_size: i32, fill_byte: u8) {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if handle.is_null() { return; }
+        if handle.is_null() {
+            return;
+        }
         let ba_ptr = handle.0 as *mut crate::qbytearray::QByteArray;
         unsafe { (*ba_ptr).resize(new_size as i64, fill_byte) }
-    })).ok();
+    }))
+    .ok();
 }
 
 /// Compare two QByteArrays for equality.
@@ -233,27 +265,43 @@ pub extern "C" fn qba_resize(handle: QByteArrayHandle, new_size: i32, fill_byte:
 /// # Safety
 /// - Both handles must be valid QByteArrayHandles.
 #[unsafe(no_mangle)]
-pub extern "C" fn qba_equal(handle_a: QByteArrayHandle, handle_b: QByteArrayHandle) -> std::os::raw::c_int {
+pub extern "C" fn qba_equal(
+    handle_a: QByteArrayHandle,
+    handle_b: QByteArrayHandle,
+) -> std::os::raw::c_int {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if handle_a.is_null() && handle_b.is_null() { return 1; }
-        if handle_a.is_null() || handle_b.is_null() { return 0; }
+        if handle_a.is_null() && handle_b.is_null() {
+            return 1;
+        }
+        if handle_a.is_null() || handle_b.is_null() {
+            return 0;
+        }
 
         let a = unsafe { &*(handle_a.0 as *const crate::qbytearray::QByteArray) };
         let b = unsafe { &*(handle_b.0 as *const crate::qbytearray::QByteArray) };
 
-        if a.is_null() && b.is_null() { return 1; }
-        if a.is_null() || b.is_null() { return 0; }
+        if a.is_null() && b.is_null() {
+            return 1;
+        }
+        if a.is_null() || b.is_null() {
+            return 0;
+        }
 
         let size_a = a.size();
         let size_b = b.size();
-        if size_a != size_b { return 0; }
-        if size_a == 0 { return 1; }
+        if size_a != size_b {
+            return 0;
+        }
+        if size_a == 0 {
+            return 1;
+        }
 
         let a_bytes = unsafe { std::slice::from_raw_parts(a.data(), size_a as usize) };
         let b_bytes = unsafe { std::slice::from_raw_parts(b.data(), size_b as usize) };
 
         (a_bytes == b_bytes) as std::os::raw::c_int
-    })).unwrap_or(0)
+    }))
+    .unwrap_or(0)
 }
 
 /// Get the capacity (allocated space) of a QByteArray.
@@ -263,10 +311,13 @@ pub extern "C" fn qba_equal(handle_a: QByteArrayHandle, handle_b: QByteArrayHand
 #[unsafe(no_mangle)]
 pub extern "C" fn qba_capacity(handle: QByteArrayHandle) -> usize {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if handle.is_null() { return 0; }
+        if handle.is_null() {
+            return 0;
+        }
         let ba_ptr = handle.0 as *const crate::qbytearray::QByteArray;
         unsafe { (*ba_ptr).capacity() }
-    })).unwrap_or(0)
+    }))
+    .unwrap_or(0)
 }
 
 /// Reserve capacity. Does not change size.
@@ -276,8 +327,11 @@ pub extern "C" fn qba_capacity(handle: QByteArrayHandle) -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn qba_reserve(handle: QByteArrayHandle, new_capacity: usize) {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if handle.is_null() || new_capacity == 0 { return; }
+        if handle.is_null() || new_capacity == 0 {
+            return;
+        }
         let ba_ptr = handle.0 as *mut crate::qbytearray::QByteArray;
         unsafe { (*ba_ptr).reserve(new_capacity) }
-    })).ok();
+    }))
+    .ok();
 }

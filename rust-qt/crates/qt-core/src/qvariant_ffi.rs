@@ -39,8 +39,10 @@ fn box_variant(v: QVariant) -> QVariantHandle {
 /// The returned handle must be destroyed with `qvar_destroy`.
 #[unsafe(no_mangle)]
 pub extern "C" fn qvar_new() -> QVariantHandle {
-    catch_unwind(std::panic::AssertUnwindSafe(|| box_variant(QVariant::new())))
-        .unwrap_or_else(|_| QVariantHandle::null())
+    catch_unwind(std::panic::AssertUnwindSafe(
+        || box_variant(QVariant::new()),
+    ))
+    .unwrap_or_else(|_| QVariantHandle::null())
 }
 
 /// Create a QVariant of `type_id`, copying `*copy` if non-null or
@@ -341,9 +343,7 @@ mod tests {
         let name = qvar_type_name(handle);
         assert!(!name.is_null());
 
-        let stored = unsafe {
-            *(qvar_const_data(handle) as *const std::ffi::c_int)
-        };
+        let stored = unsafe { *(qvar_const_data(handle) as *const std::ffi::c_int) };
         assert_eq!(stored, 42);
 
         let clone = qvar_clone(handle);

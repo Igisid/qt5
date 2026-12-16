@@ -12,12 +12,16 @@ pub struct QTime {
 }
 
 impl Default for QTime {
-    fn default() -> Self { Self::null() }
+    fn default() -> Self {
+        Self::null()
+    }
 }
 
 impl QTime {
     #[inline]
-    pub const fn null() -> Self { Self { mds: -1 } }
+    pub const fn null() -> Self {
+        Self { mds: -1 }
+    }
 
     #[inline]
     pub const fn from_msecs_since_start_of_day(msecs: i32) -> Self {
@@ -32,14 +36,20 @@ impl QTime {
         if !Self::is_valid_hms(h, m, s, ms) {
             return Self::null();
         }
-        Self { mds: ((h * 3600 + m * 60 + s) * 1000) + ms }
+        Self {
+            mds: ((h * 3600 + m * 60 + s) * 1000) + ms,
+        }
     }
 
     #[inline]
-    pub const fn is_null(self) -> bool { self.mds == -1 }
+    pub const fn is_null(self) -> bool {
+        self.mds == -1
+    }
 
     #[inline]
-    pub const fn is_valid(self) -> bool { self.mds >= 0 && self.mds < MSECS_PER_DAY }
+    pub const fn is_valid(self) -> bool {
+        self.mds >= 0 && self.mds < MSECS_PER_DAY
+    }
 
     pub fn is_valid_hms(h: i32, m: i32, s: i32, ms: i32) -> bool {
         // Qt accepts hour 24 only as 24:00:00.000? Let's be conservative: 0-23.
@@ -51,54 +61,78 @@ impl QTime {
     }
 
     pub fn hour(self) -> i32 {
-        if !self.is_valid() { return -1; }
+        if !self.is_valid() {
+            return -1;
+        }
         self.mds / 3_600_000
     }
 
     pub fn minute(self) -> i32 {
-        if !self.is_valid() { return -1; }
+        if !self.is_valid() {
+            return -1;
+        }
         (self.mds % 3_600_000) / 60_000
     }
 
     pub fn second(self) -> i32 {
-        if !self.is_valid() { return -1; }
+        if !self.is_valid() {
+            return -1;
+        }
         (self.mds % 60_000) / 1000
     }
 
     pub fn msec(self) -> i32 {
-        if !self.is_valid() { return -1; }
+        if !self.is_valid() {
+            return -1;
+        }
         self.mds % 1000
     }
 
     #[inline]
     pub const fn msecs_since_start_of_day(self) -> i32 {
-        if self.mds == -1 { 0 } else { self.mds }
+        if self.mds == -1 {
+            0
+        } else {
+            self.mds
+        }
     }
 
     #[inline]
     pub const fn secs_since_start_of_day(self) -> i32 {
-        if self.mds == -1 { 0 } else { self.mds / 1000 }
+        if self.mds == -1 {
+            0
+        } else {
+            self.mds / 1000
+        }
     }
 
     pub fn add_msecs(self, ms: i32) -> Self {
-        if !self.is_valid() { return Self::null(); }
+        if !self.is_valid() {
+            return Self::null();
+        }
         // Wrap around midnight, preserving sign properly.
         let r = ((self.mds as i64) + (ms as i64)).rem_euclid(MSECS_PER_DAY as i64) as i32;
         Self { mds: r }
     }
 
     pub fn add_secs(self, secs: i32) -> Self {
-        if !self.is_valid() { return Self::null(); }
+        if !self.is_valid() {
+            return Self::null();
+        }
         self.add_msecs(secs.saturating_mul(1000))
     }
 
     pub fn msecs_to(self, t: Self) -> i32 {
-        if !self.is_valid() || !t.is_valid() { return 0; }
+        if !self.is_valid() || !t.is_valid() {
+            return 0;
+        }
         t.mds - self.mds
     }
 
     pub fn secs_to(self, t: Self) -> i32 {
-        if !self.is_valid() || !t.is_valid() { return 0; }
+        if !self.is_valid() || !t.is_valid() {
+            return 0;
+        }
         (t.mds / 1000) - (self.mds / 1000)
     }
 }

@@ -43,7 +43,11 @@ impl QString {
     }
 
     pub fn size(&self) -> usize {
-        if self.is_null() { 0 } else { self.data.len() - 1 }
+        if self.is_null() {
+            0
+        } else {
+            self.data.len() - 1
+        }
     }
 
     pub fn length(&self) -> usize {
@@ -115,54 +119,62 @@ impl QString {
 
     /// Append another QString.
     pub fn append(&mut self, other: &Self) {
-        if other.is_empty() { return; }
+        if other.is_empty() {
+            return;
+        }
         if self.is_empty() {
             self.data = other.data.clone();
             return;
         }
-        if other.is_null() { return; }
+        if other.is_null() {
+            return;
+        }
         let other_data = other.data_slice();
-        let new_size = self.size() + other.size();
+        let old_size = self.size();
+        let new_size = old_size + other.size();
         if self.data.len() < new_size + 1 {
             self.data.resize(new_size + 1, 0);
         }
-        let old_size = self.size();
         self.data[old_size..old_size + other.size()].copy_from_slice(other_data);
         self.data[new_size] = 0;
     }
 
     /// Append a single QChar.
     pub fn append_char(&mut self, ch: u16) {
-        let new_size = self.size() + 1;
+        let old_size = self.size();
+        let new_size = old_size + 1;
         if self.data.len() < new_size + 1 {
             self.data.resize(new_size + 1, 0);
         }
-        let old_size = self.size();
         self.data[old_size] = ch;
         self.data[new_size] = 0;
     }
 
-    /// Append UTF-16 codes.
+    /// Append UTF-16 code units to the end.
     pub fn append_utf16(&mut self, codes: &[u16]) {
-        if codes.is_empty() { return; }
+        if codes.is_empty() {
+            return;
+        }
         let current_size = self.size();
-        let new_size = current_size + codes.len();
-        if self.data.len() < new_size + 1 {
-            self.data.resize(new_size + 1, 0);
+        // remove trailing NUL, append, restore NUL
+        if self.data.is_empty() {
+            self.data.push(0);
         }
-        // Shift existing data right
-        let dest_start = codes.len();
-        self.data[dest_start..dest_start + current_size].copy_from_slice(&self.data[..current_size]);
-        // Copy new codes at front
-        self.data[..codes.len()].copy_from_slice(codes);
-        if self.data.len() > new_size {
-            self.data[new_size] = 0;
+        // ensure we have trailing NUL position
+        if self.data.len() == current_size + 1 {
+            self.data.truncate(current_size);
+        } else {
+            self.data.truncate(current_size);
         }
+        self.data.extend_from_slice(codes);
+        self.data.push(0);
     }
 
     /// Insert a QChar at position.
     pub fn insert_char(&mut self, pos: usize, ch: u16) {
-        if pos > self.size() { return; }
+        if pos > self.size() {
+            return;
+        }
         let new_size = self.size() + 1;
         if self.data.len() < new_size + 1 {
             self.data.resize(new_size + 1, 0);
@@ -179,7 +191,9 @@ impl QString {
     /// Remove a range of code units.
     pub fn remove_range(&mut self, start: usize, len: usize) {
         let current_size = self.size();
-        if start >= current_size { return; }
+        if start >= current_size {
+            return;
+        }
         let end = start.saturating_add(len);
         let actual_len = end.saturating_sub(start);
         let new_size = current_size - actual_len;
@@ -212,7 +226,8 @@ impl QString {
             if (0xD800..=0xDBFF).contains(&cu) && i + 1 < data.len() {
                 let low = data[i + 1];
                 if (0xDC00..=0xDFFF).contains(&low) {
-                    let cp = 0x10000 + ((cu - 0xD800) << 10) | (low - 0xDC00);
+                    let cp: u32 =
+                        0x10000 + (((cu as u32) - 0xD800) << 10) + ((low as u32) - 0xDC00);
                     if let Some(ch) = char::from_u32(cp) {
                         result.push(ch);
                     } else {
@@ -222,7 +237,7 @@ impl QString {
                     continue;
                 }
             }
-            result.push(char::from_u32(cu).unwrap_or('\u{FFFD}'));
+            result.push(char::from_u32(cu as u32).unwrap_or('\u{FFFD}'));
             i += 1;
         }
         result
@@ -233,27 +248,44 @@ impl QString {
 
 impl QString {
     pub fn to_utf8(&self) -> Vec<u8> {
-        let mut bytes = Vec::new();
+        let mut bytes: Vec<u8> = Vec::new();
         let data = self.data_slice();
-        for &cu in data {
+        let mut i = 0;
+        while i < data.len() {
+            let cu = data[i];
             if cu <= 0x7F {
                 bytes.push(cu as u8);
             } else if cu <= 0x7FF {
-                bytes.push(0xC0 | ((cu >> 6) & 0x1F));
-                bytes.push(0x80 | (cu & 0x3F));
-            } else if (0xD800..=0xDFFF).contains(&cu) {
+                bytes.push((0xC0 | ((cu >> 6) & 0x1F)) as u8);
+                bytes.push((0x80 | (cu & 0x3F)) as u8);
+            } else if (0xD800..=0xDBFF).contains(&cu) {
+                if i + 1 < data.len() {
+                    let low = data[i + 1];
+                    if (0xDC00..=0xDFFF).contains(&low) {
+                        let cp: u32 =
+                            0x10000 + (((cu as u32) - 0xD800) << 10) + ((low as u32) - 0xDC00);
+                        bytes.push((0xF0 | ((cp >> 18) & 0x07)) as u8);
+                        bytes.push((0x80 | ((cp >> 12) & 0x3F)) as u8);
+                        bytes.push((0x80 | ((cp >> 6) & 0x3F)) as u8);
+                        bytes.push((0x80 | (cp & 0x3F)) as u8);
+                        i += 2;
+                        continue;
+                    }
+                }
+                // invalid surrogate
                 bytes.push(0xEF);
-                bytes.push(0xBB);
                 bytes.push(0xBF);
-            } else if cu <= 0xFFFF {
-                bytes.push(0xE0 | ((cu >> 12) & 0x0F));
-                bytes.push(0x80 | ((cu >> 6) & 0x3F));
-                bytes.push(0x80 | (cu & 0x3F));
+                bytes.push(0xBD);
+            } else if (0xDC00..=0xDFFF).contains(&cu) {
+                bytes.push(0xEF);
+                bytes.push(0xBF);
+                bytes.push(0xBD);
             } else {
-                bytes.push(0xEF);
-                bytes.push(0xBB);
-                bytes.push(0xBF);
+                bytes.push((0xE0 | ((cu >> 12) & 0x0F)) as u8);
+                bytes.push((0x80 | ((cu >> 6) & 0x3F)) as u8);
+                bytes.push((0x80 | (cu & 0x3F)) as u8);
             }
+            i += 1;
         }
         bytes
     }
@@ -356,7 +388,7 @@ mod tests {
 
     #[test]
     fn test_debug() {
-        let s = QString::from_utf16(&[0x0048, 0x0065, 0x006c]);
+        let s = QString::from_utf16(&[0x0048, 0x0065, 0x006c, 0x006c, 0x006f]);
         let debug_str = format!("{:?}", s);
         assert!(debug_str.contains("Hello"));
     }

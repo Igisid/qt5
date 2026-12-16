@@ -31,6 +31,10 @@
 #include <cstring>
 #include <string>
 #include <utility>
+#include "QByteArray.h"
+
+// Type alias matching Qt's qsizetype
+using qsizetype = std::ptrdiff_t;
 
 // C FFI declarations (defined in Rust staticlib)
 extern "C" {
@@ -56,9 +60,6 @@ extern "C" {
     // Conversion
     void* qstr_to_utf8(void*);
 }
-
-// Type alias matching Qt's qsizetype
-using qsizetype = std::ptrdiff_t;
 
 /**
  * C++ QString compatibility wrapper around Rust implementation.
@@ -108,8 +109,8 @@ public:
                 // Null-terminated: find length
                 const unsigned short* p = unicode;
                 qsizetype len = 0;
-                while (*p.offset(len)) {
-                    len++;
+                while (p[len] != 0) {
+                    ++len;
                 }
                 m_handle = qstr_new_from_utf16(unicode, static_cast<int>(len));
             } else {
