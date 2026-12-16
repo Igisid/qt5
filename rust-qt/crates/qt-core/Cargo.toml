@@ -1,0 +1,14 @@
+[package]
+name = "qt-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Qt Core value types implementation in Rust"
+
+[lib]
+name = "qt_core"
+crate-type = ["staticlib"]
+
+[dependencies]
+qt-ffi = { path = "../qt-ffi" }
+bitflags = "2.6"
