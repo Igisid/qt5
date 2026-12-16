@@ -9,7 +9,6 @@
 #define QT_BEGIN_NAMESPACE
 #define QT_END_NAMESPACE
 #define QT_CORE_EXPORT
-#define Q_DECLARE_METATYPE(TYPE)
 #endif
 
 #include <QtCore/QMetaType/QMetaTypeId.h>
@@ -42,7 +41,8 @@ public:
         Char32 = 57, QVariantPair = 58, Float16 = 63,
         FirstCoreType = Bool, LastCoreType = Float16,
         FirstGuiType = 0x1000, LastGuiType = 0x1017,
-        FirstWidgetsType = 0x2000, LastWidgetsType = 0x2000,
+        QSizePolicy = 0x2000,
+        FirstWidgetsType = QSizePolicy, LastWidgetsType = QSizePolicy,
         HighestInternalId = LastWidgetsType,
         User = 65536
     };
@@ -87,18 +87,17 @@ public:
     bool operator!=(const QMetaType &o) const noexcept { return m_typeId != o.m_typeId; }
 
     // ── Type queries ──
-    constexpr bool isValid() const noexcept { return m_typeId != 0; }
+    bool isValid() const noexcept { return m_typeId != 0 && qmt_is_registered(m_typeId) != 0; }
     bool isRegistered() const noexcept;
     void registerType() const;
     int id() const { return m_typeId; }
     int rawId() const { return m_typeId; }
-    constexpr qsizetype sizeOf() const noexcept { return m_typeId ? qmt_size_of(m_typeId) : 0; }
-    constexpr qsizetype alignOf() const noexcept { return m_typeId ? qmt_align_of(m_typeId) : 0; }
-    constexpr TypeFlags flags() const noexcept { return TypeFlags(qmt_type_flags(m_typeId)); }
-    constexpr const char *name() const noexcept {
-        if (!m_typeId) return "unknown";
-        const char *n = qmt_type_name(m_typeId);
-        return n ? n : "unknown";
+    qsizetype sizeOf() const noexcept { return m_typeId ? static_cast<qsizetype>(qmt_size_of(m_typeId)) : 0; }
+    qsizetype alignOf() const noexcept { return m_typeId ? static_cast<qsizetype>(qmt_align_of(m_typeId)) : 0; }
+    TypeFlags flags() const noexcept { return TypeFlags(static_cast<uint16_t>(qmt_type_flags(m_typeId))); }
+    const char *name() const noexcept {
+        if (!m_typeId) return nullptr;
+        return qmt_type_name(m_typeId);
     }
 
     // ── Value operations ──
@@ -125,27 +124,13 @@ private:
     int m_typeId;
 };
 
+template <typename T>
+inline QMetaType QMetaType::fromType()
+{
+    return QMetaType(qMetaTypeId<T>());
+}
+
 Q_DECLARE_METATYPE(QMetaType)
-
-// ── Note: qMetaTypeId<T>() specializations and qRegisterMetaType<T>() 
-//     are defined in QMetaTypeId.h (included above) ──
-
-#define Q_DECLARE_METATYPE_CUSTOM(TYPE)                                       \
-    QT_BEGIN_NAMESPACE                                                         \
-    template <>                                                                \
-    struct QtPrivate::QMetaTypeId2<TYPE>                                       \
-    {                                                                          \
-        enum { Defined = 1, IsBuiltIn = false };                               \
-        static int qt_metatype_id()                                            \
-        {                                                                      \
-            QMTI_MUTABLE static int s_id = 0;                                 \
-            if (s_id == 0) {                                                   \
-                s_id = qRegisterMetaType<TYPE>(#TYPE);                         \
-            }                                                                  \
-            return s_id;                                                       \
-        }                                                                      \
-    };                                                                         \
-    QT_END_NAMESPACE
 
 QT_END_NAMESPACE
 

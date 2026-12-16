@@ -333,7 +333,7 @@ static void test_size_and_align_queries() {
 
 static void test_type_flags_queries() {
     uint flags = qmt_type_flags(QMetaType::Int);
-    ASSERT_EQ(flags, 0u); // Trivially copyable, no special flags
+    ASSERT_EQ(flags, static_cast<uint>(QMetaType::RelocatableType));
 
     ASSERT_EQ(qmt_is_default_constructible(QMetaType::Int), 1);
     ASSERT_EQ(qmt_is_copy_constructible(QMetaType::Int), 1);

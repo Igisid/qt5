@@ -11,8 +11,11 @@ pub mod qobject;
 pub mod qobject_ffi;
 pub mod qmetatype;
 pub mod qmetatype_ffi;
+pub mod qvariant;
+pub mod qvariant_ffi;
 
 #[cfg(test)]
 mod qobject_tests;
 
 pub use qbytearray::QByteArray;
+pub use qvariant::QVariant;

@@ -2,19 +2,18 @@
 // SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
 
 #include <QtCore/QMetaType/QMetaType.h>
+#include <QtCore/QByteArray.h>
 
 // Force initialization of the Rust registry when this library is loaded
 namespace {
     struct RegistryInitializer {
         RegistryInitializer() {
             qmt_init_registry();
+            // QByteArray is a built-in type ID (12) whose C++ wrapper needs
+            // registered operations because it is not trivially copyable.
+            qRegisterMetaType<QByteArray>("QByteArray");
         }
     } g_registryInitializer;
-}
-
-// Helper: check if type ID is valid
-static inline bool isValidTypeId(int typeId) noexcept {
-    return typeId != 0; // UnknownType = 0
 }
 
 QT_BEGIN_NAMESPACE
@@ -37,7 +36,7 @@ void *QMetaType::create(const void *copy) const {
 
 void QMetaType::destroy(void *data) const {
     if (m_typeId == 0 || !data) return;
-    qmt_destruct(m_typeId, data);
+    qmt_destroy(m_typeId, data);
 }
 
 void *QMetaType::construct(void *where, const void *copy) const {
@@ -79,17 +78,5 @@ bool QMetaType::isEqualityComparable() const {
     if (m_typeId == 0) return false;
     return qmt_is_equality_comparable(m_typeId) != 0;
 }
-
-// ── fromType<T> implementation ──
-
-template <typename T>
-QMetaType QMetaType::fromType() {
-    return QMetaType(qMetaTypeId<T>());
-}
-
-// Explicit instantiations for common types
-template QMetaType QMetaType::fromType<int>();
-template QMetaType QMetaType::fromType<bool>();
-template QMetaType QMetaType::fromType<double>();
 
 QT_END_NAMESPACE

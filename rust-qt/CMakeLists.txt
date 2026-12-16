@@ -29,6 +29,7 @@ add_library(qtrust_qtcore STATIC
     cpp/qtcore/src/qbytearray_compat.cpp
     cpp/qtcore/src/qobject_compat.cpp
     cpp/qtcore/src/qmetatype_compat.cpp
+    cpp/qtcore/src/qvariant_compat.cpp
 )
 
 target_include_directories(qtrust_qtcore PUBLIC
@@ -81,6 +82,15 @@ add_executable(qmetatype_test
 
 target_link_libraries(qmetatype_test PRIVATE qtrust_qtcore)
 target_compile_features(qmetatype_test PRIVATE cxx_std_20)
+
+# ── QVariant test ───────────────────────────────────────────────────
+
+add_executable(qvariant_test
+    tests/cpp/qvariant_test.cpp
+)
+
+target_link_libraries(qvariant_test PRIVATE qtrust_qtcore)
+target_compile_features(qvariant_test PRIVATE cxx_std_20)
 
 # Install targets
 include(GNUInstallDirs)
