@@ -203,13 +203,13 @@ impl QByteArray {
                 let old_size = shared.size;
                 let data_len = data.len();
                 let current_cap = shared.data.len();
-                
+
                 // Ensure enough capacity
                 let needed = old_size + data_len + 1; // +1 for NUL
                 if current_cap < needed {
                     shared.data.reserve(needed - current_cap);
                 }
-                
+
                 if old_size > 0 {
                     // Replace old NUL with bytes, add new NUL
                     // Use pointer copy to avoid borrow issues
@@ -392,7 +392,10 @@ mod tests {
         assert_eq!(unsafe { std::slice::from_raw_parts(b.data(), 5) }, b"Hello");
 
         assert_eq!(a.size(), 6);
-        assert_eq!(unsafe { std::slice::from_raw_parts(a.data(), 6) }, b"Hello!");
+        assert_eq!(
+            unsafe { std::slice::from_raw_parts(a.data(), 6) },
+            b"Hello!"
+        );
     }
 
     #[test]
@@ -401,7 +404,10 @@ mod tests {
         a.append_byte(b' ');
         a.append_slice(b"World");
         assert_eq!(a.size(), 11);
-        assert_eq!(unsafe { std::slice::from_raw_parts(a.data(), 11) }, b"Hello World");
+        assert_eq!(
+            unsafe { std::slice::from_raw_parts(a.data(), 11) },
+            b"Hello World"
+        );
     }
 
     #[test]

@@ -79,9 +79,7 @@ impl ValueStorage {
 
         let raw = unsafe { alloc(layout) };
         let ptr = NonNull::new(raw).ok_or(())?;
-        let result = unsafe {
-            qmetatype::construct_at(type_id, ptr.as_ptr() as *mut c_void, copy)
-        };
+        let result = unsafe { qmetatype::construct_at(type_id, ptr.as_ptr() as *mut c_void, copy) };
         if result.is_err() {
             unsafe { dealloc(ptr.as_ptr(), layout) };
             return Err(());
@@ -109,7 +107,8 @@ impl ValueStorage {
 
         let raw = unsafe { alloc(layout) };
         let ptr = NonNull::new(raw).ok_or(())?;
-        let result = unsafe { qmetatype::move_construct_at(type_id, ptr.as_ptr() as *mut c_void, src) };
+        let result =
+            unsafe { qmetatype::move_construct_at(type_id, ptr.as_ptr() as *mut c_void, src) };
         if result.is_err() {
             unsafe { dealloc(ptr.as_ptr(), layout) };
             return Err(());
@@ -540,7 +539,9 @@ mod tests {
     #[test]
     fn test_int_variant_and_null_flags() {
         let value: std::ffi::c_int = 42;
-        let v = unsafe { QVariant::from_meta_type(type_ids::INT, Some(&value as *const _ as *const c_void)) };
+        let v = unsafe {
+            QVariant::from_meta_type(type_ids::INT, Some(&value as *const _ as *const c_void))
+        };
         assert!(v.is_valid());
         assert!(!v.is_null());
         assert_eq!(v.type_id(), type_ids::INT);
@@ -549,14 +550,19 @@ mod tests {
         let typed_null = unsafe { QVariant::from_meta_type(type_ids::INT, None) };
         assert!(typed_null.is_valid());
         assert!(typed_null.is_null());
-        assert_eq!(unsafe { *(typed_null.const_data() as *const std::ffi::c_int) }, 0);
+        assert_eq!(
+            unsafe { *(typed_null.const_data() as *const std::ffi::c_int) },
+            0
+        );
         assert_eq!(typed_null.type_id(), type_ids::INT);
     }
 
     #[test]
     fn test_clone_is_independent() {
         let value: std::ffi::c_int = 7;
-        let mut v = unsafe { QVariant::from_meta_type(type_ids::INT, Some(&value as *const _ as *const c_void)) };
+        let mut v = unsafe {
+            QVariant::from_meta_type(type_ids::INT, Some(&value as *const _ as *const c_void))
+        };
         let copy = v.clone_variant();
         assert_ne!(v.const_data(), copy.const_data());
         assert!(v.equals(&copy));
@@ -579,11 +585,21 @@ mod tests {
     #[test]
     fn test_pointer_null_and_non_null() {
         let null_ptr: *mut c_void = std::ptr::null_mut();
-        let v = unsafe { QVariant::from_meta_type(type_ids::VOID_STAR, Some(&null_ptr as *const _ as *const c_void)) };
+        let v = unsafe {
+            QVariant::from_meta_type(
+                type_ids::VOID_STAR,
+                Some(&null_ptr as *const _ as *const c_void),
+            )
+        };
         assert!(v.is_valid());
         assert!(v.is_null());
         let some_ptr: *mut c_void = 1 as *mut c_void;
-        let v2 = unsafe { QVariant::from_meta_type(type_ids::VOID_STAR, Some(&some_ptr as *const _ as *const c_void)) };
+        let v2 = unsafe {
+            QVariant::from_meta_type(
+                type_ids::VOID_STAR,
+                Some(&some_ptr as *const _ as *const c_void),
+            )
+        };
         assert!(!v2.is_null());
     }
 
@@ -592,22 +608,40 @@ mod tests {
         let one: std::ffi::c_int = 1;
         let one_d: f64 = 1.0;
         let one_ll: i64 = 1;
-        let a = unsafe { QVariant::from_meta_type(type_ids::INT, Some(&one as *const _ as *const c_void)) };
-        let b = unsafe { QVariant::from_meta_type(type_ids::DOUBLE, Some(&one_d as *const _ as *const c_void)) };
-        let c = unsafe { QVariant::from_meta_type(type_ids::LONG_LONG, Some(&one_ll as *const _ as *const c_void)) };
+        let a = unsafe {
+            QVariant::from_meta_type(type_ids::INT, Some(&one as *const _ as *const c_void))
+        };
+        let b = unsafe {
+            QVariant::from_meta_type(type_ids::DOUBLE, Some(&one_d as *const _ as *const c_void))
+        };
+        let c = unsafe {
+            QVariant::from_meta_type(
+                type_ids::LONG_LONG,
+                Some(&one_ll as *const _ as *const c_void),
+            )
+        };
         assert!(a.equals(&b));
         assert!(b.equals(&c));
         assert!(a.equals(&c));
         assert!(a.equals(&a.clone_variant()));
 
         let nan: f64 = f64::NAN;
-        let n1 = unsafe { QVariant::from_meta_type(type_ids::DOUBLE, Some(&nan as *const _ as *const c_void)) };
+        let n1 = unsafe {
+            QVariant::from_meta_type(type_ids::DOUBLE, Some(&nan as *const _ as *const c_void))
+        };
         assert!(!n1.equals(&n1.clone_variant()));
 
         let neg_zero: f64 = -0.0;
         let zero: f64 = 0.0;
-        let z1 = unsafe { QVariant::from_meta_type(type_ids::DOUBLE, Some(&neg_zero as *const _ as *const c_void)) };
-        let z2 = unsafe { QVariant::from_meta_type(type_ids::DOUBLE, Some(&zero as *const _ as *const c_void)) };
+        let z1 = unsafe {
+            QVariant::from_meta_type(
+                type_ids::DOUBLE,
+                Some(&neg_zero as *const _ as *const c_void),
+            )
+        };
+        let z2 = unsafe {
+            QVariant::from_meta_type(type_ids::DOUBLE, Some(&zero as *const _ as *const c_void))
+        };
         assert!(z1.equals(&z2));
         assert!(!a.equals(&QVariant::new()));
         assert!(QVariant::new().equals(&QVariant::new()));
@@ -616,7 +650,9 @@ mod tests {
     #[test]
     fn test_convert_identity_and_clear_on_failure() {
         let v_val: std::ffi::c_int = 5;
-        let mut v = unsafe { QVariant::from_meta_type(type_ids::INT, Some(&v_val as *const _ as *const c_void)) };
+        let mut v = unsafe {
+            QVariant::from_meta_type(type_ids::INT, Some(&v_val as *const _ as *const c_void))
+        };
         assert!(v.can_convert(type_ids::INT));
         assert!(!v.can_convert(type_ids::DOUBLE));
         assert!(!v.can_convert(999_999));
@@ -642,7 +678,9 @@ mod tests {
     #[test]
     fn test_clear() {
         let value: std::ffi::c_int = 1;
-        let mut v = unsafe { QVariant::from_meta_type(type_ids::INT, Some(&value as *const _ as *const c_void)) };
+        let mut v = unsafe {
+            QVariant::from_meta_type(type_ids::INT, Some(&value as *const _ as *const c_void))
+        };
         v.clear();
         assert!(!v.is_valid());
         assert!(v.is_null());

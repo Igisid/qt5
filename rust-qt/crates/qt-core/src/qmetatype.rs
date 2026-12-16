@@ -204,7 +204,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // bool
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::BOOL, "bool",
+        type_ids::BOOL,
+        "bool",
         std::mem::size_of::<bool>(),
         std::mem::align_of::<bool>(),
         int_flags,
@@ -212,7 +213,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // int
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::INT, "int",
+        type_ids::INT,
+        "int",
         std::mem::size_of::<i32>(),
         std::mem::align_of::<i32>(),
         int_flags,
@@ -220,7 +222,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // uint
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::UINT, "uint",
+        type_ids::UINT,
+        "uint",
         std::mem::size_of::<u32>(),
         std::mem::align_of::<u32>(),
         int_flags,
@@ -228,7 +231,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // long long
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::LONG_LONG, "long long",
+        type_ids::LONG_LONG,
+        "long long",
         std::mem::size_of::<std::ffi::c_longlong>(),
         std::mem::align_of::<std::ffi::c_longlong>(),
         int_flags,
@@ -236,7 +240,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // unsigned long long
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::U_LONG_LONG, "unsigned long long",
+        type_ids::U_LONG_LONG,
+        "unsigned long long",
         std::mem::size_of::<std::ffi::c_ulonglong>(),
         std::mem::align_of::<std::ffi::c_ulonglong>(),
         int_flags,
@@ -244,7 +249,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // double
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::DOUBLE, "double",
+        type_ids::DOUBLE,
+        "double",
         std::mem::size_of::<f64>(),
         std::mem::align_of::<f64>(),
         int_flags,
@@ -252,7 +258,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // long
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::LONG, "long",
+        type_ids::LONG,
+        "long",
         std::mem::size_of::<std::ffi::c_long>(),
         std::mem::align_of::<std::ffi::c_long>(),
         int_flags,
@@ -260,7 +267,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // short
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::SHORT, "short",
+        type_ids::SHORT,
+        "short",
         std::mem::size_of::<std::ffi::c_short>(),
         std::mem::align_of::<std::ffi::c_short>(),
         int_flags,
@@ -268,14 +276,17 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // char (C++ char is one byte; Rust `char` is a Unicode scalar, so do not use it here)
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::CHAR, "char",
-        1, 1,
+        type_ids::CHAR,
+        "char",
+        1,
+        1,
         int_flags,
     ));
 
     // unsigned long
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::U_LONG, "unsigned long",
+        type_ids::U_LONG,
+        "unsigned long",
         std::mem::size_of::<std::ffi::c_ulong>(),
         std::mem::align_of::<std::ffi::c_ulong>(),
         int_flags,
@@ -283,7 +294,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // unsigned short
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::U_SHORT, "unsigned short",
+        type_ids::U_SHORT,
+        "unsigned short",
         std::mem::size_of::<std::ffi::c_ushort>(),
         std::mem::align_of::<std::ffi::c_ushort>(),
         int_flags,
@@ -291,7 +303,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // unsigned char
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::U_CHAR, "unsigned char",
+        type_ids::U_CHAR,
+        "unsigned char",
         std::mem::size_of::<std::ffi::c_uchar>(),
         std::mem::align_of::<std::ffi::c_uchar>(),
         int_flags,
@@ -299,7 +312,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // float
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::FLOAT, "float",
+        type_ids::FLOAT,
+        "float",
         std::mem::size_of::<f32>(),
         std::mem::align_of::<f32>(),
         int_flags,
@@ -307,7 +321,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // void*
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::VOID_STAR, "void *",
+        type_ids::VOID_STAR,
+        "void *",
         std::mem::size_of::<*mut c_void>(),
         std::mem::align_of::<*mut c_void>(),
         ptr_flags,
@@ -315,7 +330,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // char16_t
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::CHAR16, "char16_t",
+        type_ids::CHAR16,
+        "char16_t",
         std::mem::size_of::<u16>(),
         std::mem::align_of::<u16>(),
         int_flags,
@@ -323,7 +339,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // char32_t
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::CHAR32, "char32_t",
+        type_ids::CHAR32,
+        "char32_t",
         std::mem::size_of::<u32>(),
         std::mem::align_of::<u32>(),
         int_flags,
@@ -331,7 +348,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // nullptr_t (pointer-sized object with all-zero representation)
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::NULLPTR, "std::nullptr_t",
+        type_ids::NULLPTR,
+        "std::nullptr_t",
         std::mem::size_of::<*mut c_void>(),
         std::mem::align_of::<*mut c_void>(),
         int_flags,
@@ -339,7 +357,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
 
     // signed char
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::SCHAR, "signed char",
+        type_ids::SCHAR,
+        "signed char",
         std::mem::size_of::<std::ffi::c_schar>(),
         std::mem::align_of::<std::ffi::c_schar>(),
         int_flags,
@@ -350,7 +369,8 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
     // the descriptor exposes non-trivial copy/destruction requirements so
     // QVariant refuses to byte-copy the C++ wrapper.
     descriptors.push(TypeDescriptor::builtin(
-        type_ids::QBYTEARRAY, "QByteArray",
+        type_ids::QBYTEARRAY,
+        "QByteArray",
         std::mem::size_of::<QByteArray>(),
         std::mem::align_of::<QByteArray>(),
         TypeFlags::NEEDS_CONSTRUCTION
@@ -362,25 +382,30 @@ fn create_builtin_descriptors() -> Vec<TypeDescriptor> {
     // QString — placeholder, will be updated when QString is implemented
     // For now, use a reasonable size
     descriptors.push(TypeDescriptor::new(
-        type_ids::QSTRING, "QString".to_string(),
-        24,  // placeholder: QString is typically 24 bytes (pointer + size + capacity)
-        8,   // placeholder alignment
+        type_ids::QSTRING,
+        "QString".to_string(),
+        24, // placeholder: QString is typically 24 bytes (pointer + size + capacity)
+        8,  // placeholder alignment
         TypeFlags::RELOCATABLE_TYPE,
         false, // not registered yet, will be registered by QString integration
     ));
 
     // void
     descriptors.push(TypeDescriptor::new(
-        type_ids::VOID, "void".to_string(),
-        0, 1,
+        type_ids::VOID,
+        "void".to_string(),
+        0,
+        1,
         TypeFlags::default(),
         false,
     ));
 
     // UnknownType
     descriptors.push(TypeDescriptor::new(
-        type_ids::UNKNOWN_TYPE, "unknown".to_string(),
-        0, 0,
+        type_ids::UNKNOWN_TYPE,
+        "unknown".to_string(),
+        0,
+        0,
         TypeFlags::default(),
         false,
     ));
@@ -409,7 +434,9 @@ unsafe impl Sync for TypeOperationsHandle {}
 
 impl TypeOperationsHandle {
     pub fn null() -> Self {
-        Self { ptr: std::ptr::null() }
+        Self {
+            ptr: std::ptr::null(),
+        }
     }
 
     pub fn new(ptr: *const c_void) -> Self {
@@ -435,10 +462,19 @@ pub struct QmtTypeOperations {
     pub alignment: u16,
     pub flags: u32,
     pub default_constructor: Option<unsafe extern "C" fn(*const QmtTypeOperations, *mut c_void)>,
-    pub copy_constructor: Option<unsafe extern "C" fn(*const QmtTypeOperations, *mut c_void, *const c_void)>,
-    pub move_constructor: Option<unsafe extern "C" fn(*const QmtTypeOperations, *mut c_void, *mut c_void)>,
+    pub copy_constructor:
+        Option<unsafe extern "C" fn(*const QmtTypeOperations, *mut c_void, *const c_void)>,
+    pub move_constructor:
+        Option<unsafe extern "C" fn(*const QmtTypeOperations, *mut c_void, *mut c_void)>,
     pub destructor: Option<unsafe extern "C" fn(*const QmtTypeOperations, *mut c_void)>,
-    pub compare_equality: Option<unsafe extern "C" fn(*const QmtTypeOperations, *const c_void, *const c_void, *mut std::os::raw::c_int)>,
+    pub compare_equality: Option<
+        unsafe extern "C" fn(
+            *const QmtTypeOperations,
+            *const c_void,
+            *const c_void,
+            *mut std::os::raw::c_int,
+        ),
+    >,
 }
 
 // ============================================================================
@@ -492,7 +528,9 @@ impl TypeRegistry {
     /// Public queries must use [`TypeRegistry::get_registered`].
     pub fn get(&self, type_id: i32) -> Option<&TypeDescriptor> {
         // Check built-ins first, then custom
-        self.builtins.get(&type_id).or_else(|| self.custom_types.get(&type_id))
+        self.builtins
+            .get(&type_id)
+            .or_else(|| self.custom_types.get(&type_id))
     }
 
     /// Look up a registered type by its ID.
@@ -549,14 +587,8 @@ impl TypeRegistry {
         let type_id = self.next_user_id;
         self.next_user_id += 1;
 
-        let descriptor = TypeDescriptor::new(
-            type_id,
-            name.to_string(),
-            size,
-            alignment,
-            flags,
-            true,
-        );
+        let descriptor =
+            TypeDescriptor::new(type_id, name.to_string(), size, alignment, flags, true);
 
         self.custom_types.insert(type_id, descriptor);
         self.custom_operations.insert(type_id, operations);
@@ -624,7 +656,9 @@ impl TypeRegistry {
 
     /// Check if a type name is registered.
     pub fn is_registered_by_name(&self, name: &str) -> bool {
-        self.get_by_name(name).map(|d| d.is_registered).unwrap_or(false)
+        self.get_by_name(name)
+            .map(|d| d.is_registered)
+            .unwrap_or(false)
     }
 
     /// Get the next available user type ID (for FFI exposure).
@@ -684,22 +718,33 @@ pub fn get_descriptor(type_id: i32) -> Option<TypeDescriptor> {
 
 /// Get type name by ID.
 pub fn get_type_name(type_id: i32) -> Option<String> {
-    lock_registry().get_registered(type_id).map(|d| d.name.clone())
+    lock_registry()
+        .get_registered(type_id)
+        .map(|d| d.name.clone())
 }
 
 /// Get type size by ID.
 pub fn get_type_size(type_id: i32) -> usize {
-    lock_registry().get_registered(type_id).map(|d| d.size).unwrap_or(0)
+    lock_registry()
+        .get_registered(type_id)
+        .map(|d| d.size)
+        .unwrap_or(0)
 }
 
 /// Get type alignment by ID.
 pub fn get_type_alignment(type_id: i32) -> usize {
-    lock_registry().get_registered(type_id).map(|d| d.alignment).unwrap_or(0)
+    lock_registry()
+        .get_registered(type_id)
+        .map(|d| d.alignment)
+        .unwrap_or(0)
 }
 
 /// Get type flags by ID.
 pub fn get_type_flags(type_id: i32) -> TypeFlags {
-    lock_registry().get_registered(type_id).map(|d| d.flags).unwrap_or_default()
+    lock_registry()
+        .get_registered(type_id)
+        .map(|d| d.flags)
+        .unwrap_or_default()
 }
 
 /// Check if a type ID is registered.
@@ -732,7 +777,9 @@ unsafe fn ops_ref(handle: TypeOperationsHandle) -> &'static QmtTypeOperations {
 }
 
 pub fn is_default_constructible(type_id: i32) -> bool {
-    let Some((desc, ops)) = lookup_type(type_id) else { return false };
+    let Some((desc, ops)) = lookup_type(type_id) else {
+        return false;
+    };
     if desc.size == 0 {
         return false;
     }
@@ -745,7 +792,9 @@ pub fn is_default_constructible(type_id: i32) -> bool {
 }
 
 pub fn is_copy_constructible(type_id: i32) -> bool {
-    let Some((desc, ops)) = lookup_type(type_id) else { return false };
+    let Some((desc, ops)) = lookup_type(type_id) else {
+        return false;
+    };
     if desc.size == 0 {
         return false;
     }
@@ -758,7 +807,9 @@ pub fn is_copy_constructible(type_id: i32) -> bool {
 }
 
 pub fn is_move_constructible(type_id: i32) -> bool {
-    let Some((desc, ops)) = lookup_type(type_id) else { return false };
+    let Some((desc, ops)) = lookup_type(type_id) else {
+        return false;
+    };
     if desc.size == 0 {
         return false;
     }
@@ -771,7 +822,9 @@ pub fn is_move_constructible(type_id: i32) -> bool {
 }
 
 pub fn is_destructible(type_id: i32) -> bool {
-    let Some((desc, ops)) = lookup_type(type_id) else { return false };
+    let Some((desc, ops)) = lookup_type(type_id) else {
+        return false;
+    };
     if desc.size == 0 {
         return false;
     }
@@ -784,7 +837,9 @@ pub fn is_destructible(type_id: i32) -> bool {
 }
 
 pub fn is_equality_comparable(type_id: i32) -> bool {
-    let Some((desc, ops)) = lookup_type(type_id) else { return false };
+    let Some((desc, ops)) = lookup_type(type_id) else {
+        return false;
+    };
     if let Some(handle) = ops {
         if unsafe { ops_ref(handle).compare_equality.is_some() } {
             return true;
@@ -832,7 +887,9 @@ pub unsafe fn construct_at(
     if dst.is_null() {
         return Err(());
     }
-    let Some((desc, ops)) = lookup_type(type_id) else { return Err(()) };
+    let Some((desc, ops)) = lookup_type(type_id) else {
+        return Err(());
+    };
     if desc.size == 0 || (dst as usize) % desc.alignment != 0 {
         return Err(());
     }
@@ -888,7 +945,9 @@ pub unsafe fn move_construct_at(
     if dst.is_null() || src.is_null() {
         return Err(());
     }
-    let Some((desc, ops)) = lookup_type(type_id) else { return Err(()) };
+    let Some((desc, ops)) = lookup_type(type_id) else {
+        return Err(());
+    };
     if desc.size == 0 || (dst as usize) % desc.alignment != 0 {
         return Err(());
     }
@@ -917,7 +976,9 @@ pub unsafe fn destruct_at(type_id: i32, data: *mut c_void) -> Result<(), ()> {
     if data.is_null() {
         return Ok(());
     }
-    let Some((_desc, ops)) = lookup_type(type_id) else { return Ok(()) };
+    let Some((_desc, ops)) = lookup_type(type_id) else {
+        return Ok(());
+    };
     if let Some(handle) = ops {
         let op = *ops_ref(handle);
         if let Some(cb) = op.destructor {
@@ -967,11 +1028,7 @@ unsafe fn compare_builtin(type_id: i32, lhs: *const c_void, rhs: *const c_void) 
 ///
 /// # Safety
 /// `lhs` and `rhs` must point to live values of `type_id`.
-pub unsafe fn equals_at(
-    type_id: i32,
-    lhs: *const c_void,
-    rhs: *const c_void,
-) -> Option<bool> {
+pub unsafe fn equals_at(type_id: i32, lhs: *const c_void, rhs: *const c_void) -> Option<bool> {
     if lhs.is_null() || rhs.is_null() {
         return None;
     }
@@ -1030,18 +1087,24 @@ mod tests {
     fn test_builtin_type_lookup() {
         let reg = local_registry();
 
-        let bool_desc = reg.get_registered(type_ids::BOOL).expect("bool should be registered");
+        let bool_desc = reg
+            .get_registered(type_ids::BOOL)
+            .expect("bool should be registered");
         assert_eq!(bool_desc.name, "bool");
         assert_eq!(bool_desc.size, std::mem::size_of::<bool>());
         assert_eq!(bool_desc.alignment, std::mem::align_of::<bool>());
         assert!(bool_desc.is_registered);
 
-        let int_desc = reg.get_registered(type_ids::INT).expect("int should be registered");
+        let int_desc = reg
+            .get_registered(type_ids::INT)
+            .expect("int should be registered");
         assert_eq!(int_desc.name, "int");
         assert_eq!(int_desc.size, std::mem::size_of::<std::ffi::c_int>());
         assert_eq!(int_desc.alignment, std::mem::align_of::<std::ffi::c_int>());
 
-        let qba_desc = reg.get_registered(type_ids::QBYTEARRAY).expect("QByteArray should be registered");
+        let qba_desc = reg
+            .get_registered(type_ids::QBYTEARRAY)
+            .expect("QByteArray should be registered");
         assert_eq!(qba_desc.name, "QByteArray");
         assert_eq!(qba_desc.size, std::mem::size_of::<QByteArray>());
     }
@@ -1084,7 +1147,8 @@ mod tests {
         assert_eq!(id1, id2);
 
         // Re-registering the same name updates metadata but keeps the ID.
-        let id3 = reg.register_custom_type("MyCustomType", 16, 16, TypeFlags::NEEDS_CONSTRUCTION, ops);
+        let id3 =
+            reg.register_custom_type("MyCustomType", 16, 16, TypeFlags::NEEDS_CONSTRUCTION, ops);
         assert_eq!(id1, id3);
         let desc = reg.get_registered(id1).unwrap();
         assert_eq!(desc.size, 16);
@@ -1110,11 +1174,32 @@ mod tests {
         assert_eq!(reg.next_user_id(), initial_id + 1);
 
         // Invalid registrations are rejected.
-        assert_eq!(reg.register_custom_type("", 8, 8, TypeFlags::default(), ops), 0);
-        assert_eq!(reg.register_custom_type("Bad", 0, 8, TypeFlags::default(), ops), 0);
-        assert_eq!(reg.register_custom_type("Bad", 8, 3, TypeFlags::default(), ops), 0);
-        assert_eq!(reg.register_custom_type("Bad", 8, 0, TypeFlags::default(), ops), 0);
-        assert_eq!(reg.register_custom_type("Bad", 8, 8, TypeFlags::default(), TypeOperationsHandle::null()), 0);
+        assert_eq!(
+            reg.register_custom_type("", 8, 8, TypeFlags::default(), ops),
+            0
+        );
+        assert_eq!(
+            reg.register_custom_type("Bad", 0, 8, TypeFlags::default(), ops),
+            0
+        );
+        assert_eq!(
+            reg.register_custom_type("Bad", 8, 3, TypeFlags::default(), ops),
+            0
+        );
+        assert_eq!(
+            reg.register_custom_type("Bad", 8, 0, TypeFlags::default(), ops),
+            0
+        );
+        assert_eq!(
+            reg.register_custom_type(
+                "Bad",
+                8,
+                8,
+                TypeFlags::default(),
+                TypeOperationsHandle::null()
+            ),
+            0
+        );
         assert_eq!(reg.next_user_id(), initial_id + 1);
     }
 
@@ -1201,28 +1286,67 @@ mod tests {
     #[test]
     fn test_type_size_alignment_consistency() {
         assert_eq!(get_type_size(type_ids::BOOL), std::mem::size_of::<bool>());
-        assert_eq!(get_type_size(type_ids::INT), std::mem::size_of::<std::ffi::c_int>());
-        assert_eq!(get_type_size(type_ids::UINT), std::mem::size_of::<std::ffi::c_uint>());
+        assert_eq!(
+            get_type_size(type_ids::INT),
+            std::mem::size_of::<std::ffi::c_int>()
+        );
+        assert_eq!(
+            get_type_size(type_ids::UINT),
+            std::mem::size_of::<std::ffi::c_uint>()
+        );
         assert_eq!(get_type_size(type_ids::DOUBLE), std::mem::size_of::<f64>());
         assert_eq!(get_type_size(type_ids::FLOAT), std::mem::size_of::<f32>());
-        assert_eq!(get_type_size(type_ids::LONG_LONG), std::mem::size_of::<std::ffi::c_longlong>());
-        assert_eq!(get_type_size(type_ids::U_LONG_LONG), std::mem::size_of::<std::ffi::c_ulonglong>());
+        assert_eq!(
+            get_type_size(type_ids::LONG_LONG),
+            std::mem::size_of::<std::ffi::c_longlong>()
+        );
+        assert_eq!(
+            get_type_size(type_ids::U_LONG_LONG),
+            std::mem::size_of::<std::ffi::c_ulonglong>()
+        );
         assert_eq!(get_type_size(type_ids::CHAR), 1);
         assert_eq!(get_type_alignment(type_ids::CHAR), 1);
-        assert_eq!(get_type_size(type_ids::SHORT), std::mem::size_of::<std::ffi::c_short>());
-        assert_eq!(get_type_size(type_ids::U_SHORT), std::mem::size_of::<std::ffi::c_ushort>());
-        assert_eq!(get_type_size(type_ids::U_LONG), std::mem::size_of::<std::ffi::c_ulong>());
-        assert_eq!(get_type_size(type_ids::LONG), std::mem::size_of::<std::ffi::c_long>());
+        assert_eq!(
+            get_type_size(type_ids::SHORT),
+            std::mem::size_of::<std::ffi::c_short>()
+        );
+        assert_eq!(
+            get_type_size(type_ids::U_SHORT),
+            std::mem::size_of::<std::ffi::c_ushort>()
+        );
+        assert_eq!(
+            get_type_size(type_ids::U_LONG),
+            std::mem::size_of::<std::ffi::c_ulong>()
+        );
+        assert_eq!(
+            get_type_size(type_ids::LONG),
+            std::mem::size_of::<std::ffi::c_long>()
+        );
         assert_eq!(get_type_size(type_ids::U_CHAR), 1);
         assert_eq!(get_type_size(type_ids::SCHAR), 1);
-        assert_eq!(get_type_size(type_ids::VOID_STAR), std::mem::size_of::<*mut c_void>());
-        assert_eq!(get_type_size(type_ids::NULLPTR), std::mem::size_of::<*mut c_void>());
+        assert_eq!(
+            get_type_size(type_ids::VOID_STAR),
+            std::mem::size_of::<*mut c_void>()
+        );
+        assert_eq!(
+            get_type_size(type_ids::NULLPTR),
+            std::mem::size_of::<*mut c_void>()
+        );
         assert_eq!(get_type_size(type_ids::CHAR16), 2);
         assert_eq!(get_type_size(type_ids::CHAR32), 4);
 
-        assert_eq!(get_type_alignment(type_ids::INT), std::mem::align_of::<std::ffi::c_int>());
-        assert_eq!(get_type_alignment(type_ids::DOUBLE), std::mem::align_of::<f64>());
-        assert_eq!(get_type_alignment(type_ids::VOID_STAR), std::mem::align_of::<*mut c_void>());
+        assert_eq!(
+            get_type_alignment(type_ids::INT),
+            std::mem::align_of::<std::ffi::c_int>()
+        );
+        assert_eq!(
+            get_type_alignment(type_ids::DOUBLE),
+            std::mem::align_of::<f64>()
+        );
+        assert_eq!(
+            get_type_alignment(type_ids::VOID_STAR),
+            std::mem::align_of::<*mut c_void>()
+        );
     }
 
     #[test]
@@ -1274,15 +1398,25 @@ mod tests {
             assert!(!dst.is_null() && !dst2.is_null() && !dst3.is_null());
 
             let mut x: i32 = 40;
-            assert!(construct_at(type_ids::INT, dst, Some(&x as *const i32 as *const c_void)).is_ok());
+            assert!(
+                construct_at(type_ids::INT, dst, Some(&x as *const i32 as *const c_void)).is_ok()
+            );
             assert_eq!(*(dst as *const i32), 40);
             x = 41;
-            assert!(construct_at(type_ids::INT, dst2, Some(&x as *const i32 as *const c_void)).is_ok());
+            assert!(
+                construct_at(type_ids::INT, dst2, Some(&x as *const i32 as *const c_void)).is_ok()
+            );
             assert_eq!(*(dst2 as *const i32), 41);
             let mut y: i32 = 7;
-            assert_eq!(equals_at(type_ids::INT, dst2, &y as *const i32 as *const c_void), Some(false));
+            assert_eq!(
+                equals_at(type_ids::INT, dst2, &y as *const i32 as *const c_void),
+                Some(false)
+            );
             y = 41;
-            assert_eq!(equals_at(type_ids::INT, dst2, &y as *const i32 as *const c_void), Some(true));
+            assert_eq!(
+                equals_at(type_ids::INT, dst2, &y as *const i32 as *const c_void),
+                Some(true)
+            );
             assert!(move_construct_at(type_ids::INT, dst3, dst2 as *mut c_void).is_ok());
             assert_eq!(*(dst3 as *const i32), 41);
             assert!(destruct_at(type_ids::INT, dst).is_ok());
@@ -1318,21 +1452,63 @@ mod tests {
             let a: i64 = -5;
             let b: i64 = -5;
             let c: i64 = 7;
-            assert_eq!(equals_at(type_ids::LONG_LONG, &a as *const _ as *const c_void, &b as *const _ as *const c_void), Some(true));
-            assert_eq!(equals_at(type_ids::LONG_LONG, &a as *const _ as *const c_void, &c as *const _ as *const c_void), Some(false));
+            assert_eq!(
+                equals_at(
+                    type_ids::LONG_LONG,
+                    &a as *const _ as *const c_void,
+                    &b as *const _ as *const c_void
+                ),
+                Some(true)
+            );
+            assert_eq!(
+                equals_at(
+                    type_ids::LONG_LONG,
+                    &a as *const _ as *const c_void,
+                    &c as *const _ as *const c_void
+                ),
+                Some(false)
+            );
 
             let f1: f32 = f32::NAN;
             let f2: f32 = f32::NAN;
-            assert_eq!(equals_at(type_ids::FLOAT, &f1 as *const _ as *const c_void, &f2 as *const _ as *const c_void), Some(false));
+            assert_eq!(
+                equals_at(
+                    type_ids::FLOAT,
+                    &f1 as *const _ as *const c_void,
+                    &f2 as *const _ as *const c_void
+                ),
+                Some(false)
+            );
 
             let ch1: std::ffi::c_char = 65;
             let ch2: std::ffi::c_char = 65;
-            assert_eq!(equals_at(type_ids::CHAR, &ch1 as *const _ as *const c_void, &ch2 as *const _ as *const c_void), Some(true));
+            assert_eq!(
+                equals_at(
+                    type_ids::CHAR,
+                    &ch1 as *const _ as *const c_void,
+                    &ch2 as *const _ as *const c_void
+                ),
+                Some(true)
+            );
 
             let p1: *mut c_void = std::ptr::null_mut();
             let p2: *mut c_void = std::ptr::null_mut();
-            assert_eq!(equals_at(type_ids::VOID_STAR, &p1 as *const _ as *const c_void, &p2 as *const _ as *const c_void), Some(true));
-            assert_eq!(equals_at(type_ids::FLOAT16, &p1 as *const _ as *const c_void, &p2 as *const _ as *const c_void), None);
+            assert_eq!(
+                equals_at(
+                    type_ids::VOID_STAR,
+                    &p1 as *const _ as *const c_void,
+                    &p2 as *const _ as *const c_void
+                ),
+                Some(true)
+            );
+            assert_eq!(
+                equals_at(
+                    type_ids::FLOAT16,
+                    &p1 as *const _ as *const c_void,
+                    &p2 as *const _ as *const c_void
+                ),
+                None
+            );
         }
     }
 

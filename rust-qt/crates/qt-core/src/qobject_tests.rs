@@ -2,12 +2,12 @@
 
 use std::os::raw::c_void;
 
-use super::qobject::{RegistryInner, with_registry, with_registry_mut};
+use super::qobject::RegistryInner;
 use super::qobject_ffi;
 
 /// Helper: create a fake C++ pointer for testing.
-fn fake_ptr(id: u64) -> *mut c_void {
-    (id * 0x1000) as *mut c_void
+fn fake_ptr(id: u64) -> usize {
+    (id * 0x1000) as usize
 }
 
 #[test]
@@ -46,7 +46,10 @@ fn test_set_parent_self_rejected() {
     let id = reg.insert(fake_ptr(10), 1);
 
     let result = reg.set_parent(id, Some(id));
-    assert_eq!(result, Err(super::qobject::QFfiStatus::QObjectCycleDetected));
+    assert_eq!(
+        result,
+        Err(super::qobject::QFfiStatus::QObjectCycleDetected)
+    );
 }
 
 #[test]
@@ -55,7 +58,10 @@ fn test_set_parent_invalid_parent() {
     let child = reg.insert(fake_ptr(10), 1);
 
     let result = reg.set_parent(child, Some(9999));
-    assert_eq!(result, Err(super::qobject::QFfiStatus::QObjectInvalidParent));
+    assert_eq!(
+        result,
+        Err(super::qobject::QFfiStatus::QObjectInvalidParent)
+    );
 }
 
 #[test]
@@ -70,7 +76,10 @@ fn test_cycle_detection() {
 
     // A is an ancestor of C, so cycle.
     let result = reg.set_parent(c, Some(a));
-    assert_eq!(result, Err(super::qobject::QFfiStatus::QObjectCycleDetected));
+    assert_eq!(
+        result,
+        Err(super::qobject::QFfiStatus::QObjectCycleDetected)
+    );
 }
 
 #[test]
