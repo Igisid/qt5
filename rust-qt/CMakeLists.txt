@@ -27,6 +27,7 @@ add_custom_target(QtRustLibs ALL
 # C++ compatibility library
 add_library(qtrust_qtcore STATIC
     cpp/qtcore/src/qbytearray_compat.cpp
+    cpp/qtcore/src/qstring_compat.cpp
     cpp/qtcore/src/qobject_compat.cpp
     cpp/qtcore/src/qmetatype_compat.cpp
     cpp/qtcore/src/qvariant_compat.cpp

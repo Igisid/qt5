@@ -1,0 +1,4 @@
+# Force a specific Rust toolchain for reproducible builds
+[toolchain]
+channel = "nightly-2026-11-26"
+components = ["rustfmt", "clippy"]

@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/qt-ffi",
+    "crates/qt-core",
+]
+
+default-members = ["crates/qt-core"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MPL-2.0"

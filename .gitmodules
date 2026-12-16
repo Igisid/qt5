@@ -1,45 +1,45 @@
 [submodule "qtbase"]
 	path = qtbase
-	url = ../qtbase.git
+	url = https://github.com/qt/qtbase.git
 	branch = dev
 	status = essential
 [submodule "qtsvg"]
 	depends = qtbase
 	path = qtsvg
-	url = ../qtsvg.git
+	url = https://github.com/qt/qtsvg.git
 	branch = dev
 	status = addon
 [submodule "qtdeclarative"]
 	depends = qtbase
 	recommends = qtimageformats qtshadertools qtsvg qtlanguageserver
 	path = qtdeclarative
-	url = ../qtdeclarative.git
+	url = https://github.com/qt/qtdeclarative.git
 	branch = dev
 	status = essential
 [submodule "qtactiveqt"]
 	depends = qtbase
 	path = qtactiveqt
-	url = ../qtactiveqt.git
+	url = https://github.com/qt/qtactiveqt.git
 	branch = dev
 	status = addon
 [submodule "qtmultimedia"]
 	depends = qtbase qtshadertools
 	recommends = qtdeclarative qtquick3d
 	path = qtmultimedia
-	url = ../qtmultimedia.git
+	url = https://github.com/qt/qtmultimedia.git
 	branch = dev
 	status = addon
 [submodule "qttools"]
 	depends = qtbase
 	recommends = qtdeclarative qtactiveqt
 	path = qttools
-	url = ../qttools.git
+	url = https://github.com/qt/qttools.git
 	branch = dev
 	status = essential
 [submodule "qttranslations"]
 	depends = qttools
 	path = qttranslations
-	url = ../qttranslations.git
+	url = https://github.com/qt/qttranslations.git
 	branch = dev
 	status = essential
 	priority = 30
@@ -47,20 +47,20 @@
 	depends = qtdeclarative qttools
 	recommends = qtmultimedia qtshadertools qttasktree
 	path = qtdoc
-	url = ../qtdoc.git
+	url = https://github.com/qt/qtdoc.git
 	branch = dev
 	status = essential
 	priority = 40
 [submodule "qtrepotools"]
 	path = qtrepotools
-	url = ../qtrepotools.git
+	url = https://github.com/qt/qtrepotools.git
 	branch = master
 	status = essential
 	project = -
 [submodule "qtqa"]
 	depends = qtbase
 	path = qtqa
-	url = ../qtqa.git
+	url = https://github.com/qt/qtqa.git
 	branch = dev
 	status = essential
 	priority = 50
@@ -68,235 +68,235 @@
 	depends = qtbase qtpositioning
 	recommends = qtdeclarative
 	path = qtlocation
-	url = ../qtlocation.git
+	url = https://github.com/qt/qtlocation.git
 	branch = dev
 	status = preview
 [submodule "qtpositioning"]
 	depends = qtbase
 	recommends = qtdeclarative qtserialport
 	path = qtpositioning
-	url = ../qtpositioning.git
+	url = https://github.com/qt/qtpositioning.git
 	branch = dev
 	status = addon
 [submodule "qtsensors"]
 	depends = qtbase
 	recommends = qtdeclarative
 	path = qtsensors
-	url = ../qtsensors.git
+	url = https://github.com/qt/qtsensors.git
 	branch = dev
 	status = addon
 [submodule "qtconnectivity"]
 	depends = qtbase
 	recommends = qtdeclarative
 	path = qtconnectivity
-	url = ../qtconnectivity.git
+	url = https://github.com/qt/qtconnectivity.git
 	branch = dev
 	status = addon
 [submodule "qtwayland"]
 	depends = qtbase
 	recommends = qtdeclarative
 	path = qtwayland
-	url = ../qtwayland.git
+	url = https://github.com/qt/qtwayland.git
 	branch = dev
 	status = addon
 [submodule "qt3d"]
 	depends = qtbase
 	recommends = qtdeclarative qtshadertools qtmultimedia
 	path = qt3d
-	url = ../qt3d.git
+	url = https://github.com/qt/qt3d.git
 	branch = dev
 	status = deprecated
 [submodule "qtimageformats"]
 	depends = qtbase
 	path = qtimageformats
-	url = ../qtimageformats.git
+	url = https://github.com/qt/qtimageformats.git
 	branch = dev
 	status = addon
 [submodule "qtserialbus"]
 	depends = qtbase
 	recommends = qtserialport
 	path = qtserialbus
-	url = ../qtserialbus.git
+	url = https://github.com/qt/qtserialbus.git
 	branch = dev
 	status = addon
 [submodule "qtserialport"]
 	depends = qtbase
 	path = qtserialport
-	url = ../qtserialport.git
+	url = https://github.com/qt/qtserialport.git
 	branch = dev
 	status = addon
 [submodule "qtwebsockets"]
 	depends = qtbase
 	recommends = qtdeclarative
 	path = qtwebsockets
-	url = ../qtwebsockets.git
+	url = https://github.com/qt/qtwebsockets.git
 	branch = dev
 	status = addon
 [submodule "qtwebchannel"]
 	depends = qtbase
 	recommends = qtdeclarative qtwebsockets
 	path = qtwebchannel
-	url = ../qtwebchannel.git
+	url = https://github.com/qt/qtwebchannel.git
 	branch = dev
 	status = addon
 [submodule "qtwebview"]
 	depends = qtdeclarative
 	path = qtwebview
-	url = ../qtwebview.git
+	url = https://github.com/qt/qtwebview.git
 	branch = dev
 	status = addon
 [submodule "qtcharts"]
 	depends = qtbase
 	recommends = qtdeclarative qtmultimedia
 	path = qtcharts
-	url = ../qtcharts.git
+	url = https://github.com/qt/qtcharts.git
 	branch = dev
 	status = deprecated
 [submodule "qtdatavis3d"]
 	depends = qtbase
 	recommends = qtdeclarative qtmultimedia
 	path = qtdatavis3d
-	url = ../qtdatavis3d.git
+	url = https://github.com/qt/qtdatavis3d.git
 	branch = dev
 	status = deprecated
 [submodule "qtvirtualkeyboard"]
 	depends = qtbase qtdeclarative qtsvg
 	recommends = qtmultimedia
 	path = qtvirtualkeyboard
-	url = ../qtvirtualkeyboard.git
+	url = https://github.com/qt/qtvirtualkeyboard.git
 	branch = dev
 	status = addon
 [submodule "qtscxml"]
 	depends = qtbase qtdeclarative
 	path = qtscxml
-	url = ../qtscxml.git
+	url = https://github.com/qt/qtscxml.git
 	branch = dev
 	status = addon
 [submodule "qtspeech"]
 	depends = qtbase qtmultimedia
 	recommends = qtdeclarative
 	path = qtspeech
-	url = ../qtspeech.git
+	url = https://github.com/qt/qtspeech.git
 	branch = dev
 	status = addon
 [submodule "qtnetworkauth"]
 	depends = qtbase
 	path = qtnetworkauth
-	url = ../qtnetworkauth.git
+	url = https://github.com/qt/qtnetworkauth.git
 	branch = dev
 	status = addon
 [submodule "qtremoteobjects"]
 	depends = qtbase
 	recommends = qtdeclarative
 	path = qtremoteobjects
-	url = ../qtremoteobjects.git
+	url = https://github.com/qt/qtremoteobjects.git
 	branch = dev
 	status = addon
 [submodule "qtlottie"]
 	depends = qtbase qtdeclarative qtquicktimeline
 	path = qtlottie
-	url = ../qtlottie.git
+	url = https://github.com/qt/qtlottie.git
 	branch = dev
 	status = addon
 [submodule "qtquicktimeline"]
 	depends = qtbase qtdeclarative
 	path = qtquicktimeline
-	url = ../qtquicktimeline
+	url = https://github.com/qt/qtquicktimeline
 	branch = dev
 	status = addon
 [submodule "qtquick3d"]
 	depends = qtbase qtdeclarative qtshadertools
 	recommends = qtquicktimeline
 	path = qtquick3d
-	url = ../qtquick3d.git
+	url = https://github.com/qt/qtquick3d.git
 	branch = dev
 	status = addon
 [submodule "qtshadertools"]
 	depends = qtbase
 	path = qtshadertools
-	url = ../qtshadertools.git
+	url = https://github.com/qt/qtshadertools.git
 	branch = dev
 	status = addon
 [submodule "qt5compat"]
 	depends = qtbase qtdeclarative
 	path = qt5compat
-	url = ../qt5compat.git
+	url = https://github.com/qt/qt5compat.git
 	branch = dev
 	status = deprecated
 [submodule "qtcoap"]
 	depends = qtbase
 	path = qtcoap
-	url = ../qtcoap.git
+	url = https://github.com/qt/qtcoap.git
 	branch = dev
 	status = addon
 [submodule "qtmqtt"]
 	depends = qtbase qtdeclarative
 	recommends = qtwebsockets
 	path = qtmqtt
-	url = ../qtmqtt.git
+	url = https://github.com/qt/qtmqtt.git
 	branch = dev
 	status = addon
 [submodule "qtopcua"]
 	depends = qtbase qtdeclarative
 	path = qtopcua
-	url = ../qtopcua.git
+	url = https://github.com/qt/qtopcua.git
 	branch = dev
 	status = addon
 [submodule "qtlanguageserver"]
 	depends = qtbase
 	path = qtlanguageserver
-	url = ../qtlanguageserver.git
+	url = https://github.com/qt/qtlanguageserver.git
 	branch = dev
 	status = preview
 [submodule "qthttpserver"]
 	depends = qtbase
 	recommends = qtwebsockets
 	path = qthttpserver
-	url = ../qthttpserver.git
+	url = https://github.com/qt/qthttpserver.git
 	branch = dev
 	status = addon
 [submodule "qtquick3dphysics"]
 	depends = qtbase qtdeclarative qtquick3d qtshadertools
 	path = qtquick3dphysics
-	url = ../qtquick3dphysics.git
+	url = https://github.com/qt/qtquick3dphysics.git
 	branch = dev
 	status = addon
 [submodule "qtgrpc"]
 	depends = qtbase
 	recommends = qtdeclarative
 	path = qtgrpc
-	url = ../qtgrpc.git
+	url = https://github.com/qt/qtgrpc.git
 	branch = dev
 	status = addon
 [submodule "qtquickeffectmaker"]
 	depends = qtbase qtdeclarative qtshadertools
 	recommends = qtquick3d
 	path = qtquickeffectmaker
-	url = ../qtquickeffectmaker.git
+	url = https://github.com/qt/qtquickeffectmaker.git
 	branch = dev
 	status = addon
 [submodule "qtgraphs"]
 	depends = qtbase qtdeclarative qtquick3d
 	path = qtgraphs
-	url = ../qtgraphs.git
+	url = https://github.com/qt/qtgraphs.git
 	branch = dev
 	status = addon
 [submodule "qttasktree"]
 	depends = qtbase
 	path = qttasktree
-	url = ../qttasktree.git
+	url = https://github.com/qt/qttasktree.git
 	branch = dev
 	status = preview
 [submodule "qtopenapi"]
 	depends = qtbase
 	recommends = qtdeclarative
 	path = qtopenapi
-	url = ../qtopenapi.git
+	url = https://github.com/qt/qtopenapi.git
 	branch = dev
 	status = preview
 [submodule "qtcanvaspainter"]
 	depends = qtbase qtdeclarative qtshadertools
 	path = qtcanvaspainter
-	url = ../qtcanvaspainter.git
+	url = https://github.com/qt/qtcanvaspainter.git
 	branch = dev
 	status = preview
