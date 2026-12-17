@@ -1,5 +1,11 @@
 # Building and Testing Qt Rust Foundation
 
+> **Updated test/build workflow:** authoritative infrastructure, sanitizer,
+> Valgrind, differential-testing and link-verification instructions are in
+> [`CORE_TESTING.md`](../../CORE_TESTING.md) at the worktree root; latest
+> results are in [`CORE_TEST_EXECUTION_REPORT.md`](../../CORE_TEST_EXECUTION_REPORT.md).
+> This file is kept for historical build notes.
+
 ## Prerequisites
 
 - **Rust toolchain:** nightly-2026-11-26 or later
@@ -13,18 +19,18 @@
 
 ## Quick Start
 
+From the repository/worktree root:
+
 ```bash
-# Navigate to the rust-qt directory
-cd rust-qt
+cmake -S rust-qt -B build/rust-qt
+cmake --build build/rust-qt --parallel
+ctest --test-dir build/rust-qt --output-on-failure
+```
 
-# Build everything (Rust + C++):
-mkdir -p build
-cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release
-make -j$(nproc)
+Or run the unified Cargo + CMake/CTest runner:
 
-# Run tests:
-./qbytearray_test
+```bash
+./scripts/run-core-tests.sh
 ```
 
 ## Build Modes
@@ -74,6 +80,19 @@ make qtrust_qtcore
 ```
 
 ## Running Tests
+
+Use CTest from the worktree root (see `CORE_TESTING.md` for individual
+components, sanitizers, Valgrind and differential testing):
+
+```bash
+ctest --test-dir build/rust-qt --output-on-failure
+```
+
+The historical `qbytearray_test` executable is at `build/rust-qt/qbytearray_test`
+and expects 20 passing checks. Other CMake/CTest targets include
+`qstring_test`, `qdatetime_test`, `qvariant_test`, `qmetatype_test`,
+`qobject_test`, `core_integration_test` and `link_dependency_check`; see
+`CORE_TEST_EXECUTION_REPORT.md` for known skipped limitations.
 
 ### C++ Integration Tests
 

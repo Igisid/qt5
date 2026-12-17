@@ -171,6 +171,12 @@ null-terminated at position 3.
    the first NUL; our implementation uses `CStr::from_ptr` which does the same.
    For explicit byte arrays with embedded NULs, use `from_ptr(ptr, len)`.
 
+6. **`clear()` nullness:** Qt 6's `QByteArray::clear()` makes the byte array
+   null (`isNull() == true`); the Rust implementation keeps a non-null empty
+   shared buffer (`isNull() == false`, `isEmpty() == true`). This difference
+   was observed by the optional differential probe and is excluded from its
+   normalized comparison.
+
 ## Test Coverage
 
 | Test | What it verifies |

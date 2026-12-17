@@ -598,7 +598,7 @@ static void test_null_semantics()
     ASSERT_TRUE(invalid.isNull());
     ASSERT_FALSE(invalid.isValid());
 
-    QVariant typedNull(QMetaType(QMetaType::Int));
+    QVariant typedNull{QMetaType(QMetaType::Int)};
     ASSERT_TRUE(typedNull.isValid());
     ASSERT_TRUE(typedNull.isNull());
     ASSERT_EQ(typedNull.typeId(), int(QMetaType::Int));
@@ -616,7 +616,7 @@ static void test_null_semantics()
     ASSERT_FALSE(copiedZero.isNull());
     ASSERT_EQ(copiedZero.value<int>(), 0);
 
-    QVariant typedNullDouble(QMetaType(QMetaType::Double));
+    QVariant typedNullDouble{QMetaType(QMetaType::Double)};
     ASSERT_TRUE(typedNullDouble.isNull());
     typedNullDouble.data();
     ASSERT_FALSE(typedNullDouble.isNull());
@@ -667,7 +667,7 @@ static void test_null_semantics()
 
     // Write through data() on a typed null variant and verify it becomes valid
     // and non-null while retaining its type.
-    QVariant writable(QMetaType(QMetaType::Int));
+    QVariant writable{QMetaType(QMetaType::Int)};
     int *raw = static_cast<int *>(writable.data());
     ASSERT_TRUE(raw != nullptr);
     ASSERT_FALSE(writable.isNull());
@@ -882,7 +882,7 @@ static void test_from_meta_type_and_factories()
     QVariant unknown(QMetaType(QMetaType::UnknownType), &value);
     ASSERT_FALSE(unknown.isValid());
 
-    QVariant unregistered(QMetaType(QMetaType::QString));
+    QVariant unregistered{QMetaType(QMetaType::QString)};
     ASSERT_FALSE(unregistered.isValid());
     ASSERT_EQ(unregistered.typeId(), 0);
 

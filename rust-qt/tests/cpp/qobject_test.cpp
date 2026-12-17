@@ -1,5 +1,8 @@
 #include "QtCore/QObject.h"
 
+// Keep assertions active even in Release builds: qobject_test relies on
+// <cassert>, and CMake Release builds otherwise define NDEBUG.
+#undef NDEBUG
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
