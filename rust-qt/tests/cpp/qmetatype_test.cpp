@@ -32,6 +32,8 @@ static int tests_failed = 0;
 #define ASSERT_NE(a, b) \
     do { if ((a) == (b)) throw "assertion failed: " #a " != " #b; } while(0)
 
+#define ASSERT_GE(a, b) \
+    do { if (!((a) >= (b))) throw "assertion failed: " #a " >= " #b; } while(0)
 #define ASSERT_GT(a, b) \
     do { if (!((a) > (b))) throw "assertion failed: " #a " > " #b; } while(0)
 
@@ -167,7 +169,7 @@ static void test_over_aligned_type_registration() {
     ASSERT_GT(id, 0);
 
     QMetaType mt(id);
-    ASSERT_GT(mt.alignOf(), 128); // At least 128
+    ASSERT_GE(mt.alignOf(), 128); // At least 128
 }
 
 static void test_duplicate_registration() {
