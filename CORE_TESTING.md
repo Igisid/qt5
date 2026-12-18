@@ -1,62 +1,77 @@
 # Core Test Infrastructure
 
-This document describes the reproducible CMake/CTest/Cargo test workflow for
-the Rust Qt Core foundation subset in this worktree
-(`integrate/qtcore-foundation`). Results from the latest local execution are in
-`CORE_TEST_EXECUTION_REPORT.md`; the high-level matrix is in
-`CORE_FOUNDATION_TEST_MATRIX.md`.
+This document describes the reproducible Cargo/CMake/CTest workflow for the
+Rust Qt Core foundation subset. It covers the shared-library build,
+`QTRust::Core` installed package, link/ELF verification, installed consumer
+check, sanitizers, Valgrind, and optional differential testing. Detailed
+architecture/build/symbol documentation is in:
 
-The test infrastructure only uses the public C++ headers and Rust C ABI already
-present in `rust-qt/`. No production implementation logic is modified by the
-test-infrastructure work.
+- [`DYNAMIC_LIBRARY_ARCHITECTURE.md`](DYNAMIC_LIBRARY_ARCHITECTURE.md)
+- [`DYNAMIC_LIBRARY_BUILDING.md`](DYNAMIC_LIBRARY_BUILDING.md)
+- [`DYNAMIC_LIBRARY_SYMBOLS.md`](DYNAMIC_LIBRARY_SYMBOLS.md)
+
+Latest executed results and exact skipped items are in
+[`CORE_TEST_EXECUTION_REPORT.md`](CORE_TEST_EXECUTION_REPORT.md); the summary
+matrix is in [`CORE_FOUNDATION_TEST_MATRIX.md`](CORE_FOUNDATION_TEST_MATRIX.md).
+
+This work changes distribution/link architecture, tests, scripts, and public
+export annotations. It does not implement additional Qt classes or change the
+documented functional limitations of the foundation subset.
 
 ## Prerequisites
 
 - Rust toolchain pinned by `rust-qt/rust-toolchain.toml`
   (`nightly-2026-11-26` in this workspace).
-- CMake 3.16 or newer.
-- A C++20 compiler (GCC or Clang; MSVC is not covered by the sanitizer
-  options or shell wrappers in this pass).
+- CMake 3.16 or newer (both CMake 3.16.8 fallback and CMake 4.2 generator
+  expression paths are supported and were exercised).
+- A C++20 compiler (GCC or Clang). MSVC/Windows and macOS were not built in
+  this environment; the sanitizer options and shell verifiers are Unix-only.
 - Optional: Valgrind for memory checking.
-- Optional: Clang with its bundled sanitizer runtimes for ASan/UBSan/TSan. On
-  the current Fedora 46 container the GCC 16 runtime linker scripts are present
-  but the 64-bit runtime libraries they reference are missing; Clang 23 works.
+- Optional: Clang with shared sanitizer runtimes for ASan/UBSan/TSan. On the
+  current Fedora 46 container the GCC 16 runtime linker scripts reference
+  missing 64-bit runtime files; Clang 23 works.
 - Optional: an externally installed Qt 6 development package/CMake prefix for
   differential testing. This project never builds the full original Qt tree.
 
 ## Layout and CMake targets
 
-`rust-qt/CMakeLists.txt` enables CTest and builds all Rust crates through a
-custom `cargo build --release` target (`QtRustLibs`), then builds the C++
-compatibility static library `qtrust_qtcore` and the test executables.
+`rust-qt/CMakeLists.txt` builds all Rust crates through a custom Cargo target
+(`QtRustLibs`), then builds the single shared library
+`libqtrust_qtcore.so.1.0.0` containing the C++ compatibility wrappers and the
+privately embedded Rust `qt-core` runtime. The Rust static archive
+`rust-qt/target/{release,debug}/libqt_core.a` is an implementation input, not a
+consumer link dependency. CMake exports the imported target `QTRust::Core`.
 
 | CMake/CTest target | Source | Purpose |
 |---|---|---|
 | `qbytearray_test` | `tests/cpp/qbytearray_test.cpp` | QByteArray subset (20 checks) |
 | `qstring_test` | `tests/cpp/qstring_test.cpp` | QString subset, UTF-8/UTF-16, QMetaType/QVariant integration |
 | `qdatetime_test` | `tests/cpp/qdatetime_test.cpp` | QDate/QTime/QDateTime subset |
-| `qobject_test` | `tests/cpp/qobject_test.cpp` | Existing QObject lifecycle test (known limitation, see below) |
+| `qobject_test` | `tests/cpp/qobject_test.cpp` | QObject lifecycle, parent-child ownership, reparenting (lifecycle-only scope) |
 | `qvariant_test` | `tests/cpp/qvariant_test.cpp` | QVariant/QMetaType subset |
 | `qmetatype_test` | `tests/cpp/qmetatype_test.cpp` | QMetaType subset (29 checks, including over-aligned registration) |
 | `core_integration_test` | `tests/cpp/core_integration_test.cpp` | Cross-component integration scenarios |
-| `link_dependency_check` (CTest only) | `tests/verify_link_dependencies.sh` | Verifies test binaries use Rust FFI symbols and do not dynamically link Qt Core |
+| `runtime_state_test` | `tests/cpp/runtime_state_test.cpp` + `runtime_state_peer.cpp` | Shared registry/runtime state across two translation units |
+| `link_dependency_check` (CTest only) | `tests/verify_link_dependencies.sh` | Verifies every test executable has `NEEDED libqtrust_qtcore.so.1`, references public symbols dynamically, and has no QtCore/static-runtime dependency |
+| `dynamic_library_elf_check` (CTest only) | `tests/verify_dynamic_library.sh` | ELF type/SONAME/RUNPATH, export allow-list, undefined symbols, dependencies, version node, optional linker map |
+| `installed_consumer_check` (CTest only, non-sanitized) | `tests/verify_installed_consumer.sh` | Stages an install, builds an independent out-of-source consumer against `QTRust::Core`, and runs two executables repeatedly |
 | `core_value_diff_rust` / `core_value_diff_reference` (optional) | `tests/differential/core_value_diff.cpp` | Differential probe binaries built only with `QTRUST_ENABLE_DIFFERENTIAL=ON` |
 | `differential_core_values` (optional CTest) | `tests/differential/run_differential_test.sh` | Compares normalized output of the Rust and reference-Qt executables |
 
-All normal test executables link `qtrust_qtcore` (which propagates the absolute
-path to `rust-qt/target/release/libqt_core.a`, `Threads::Threads` and
-`${CMAKE_DL_LIBS}`). CTest tests are separate processes. Keep them separate:
-`qvariant_test` checks that `QMetaType(QMetaType::QString)` is an inactive
-placeholder, while `qstring_test` and `core_integration_test` register
-`QString` in the QMetaType registry. Process isolation prevents cross-test
-ordering dependence.
+All normal test executables link `qtrust_qtcore` dynamically. The Rust archive
+is embedded only inside the DSO using whole-archive semantics; no test or
+consumer target receives the archive path. CTest tests are separate processes.
+Keep them separate: `qvariant_test` checks that
+`QMetaType(QMetaType::QString)` is an inactive placeholder, while
+`qstring_test` and `core_integration_test` register `QString` in the QMetaType
+registry. Process isolation prevents cross-test ordering dependence.
 
 ## Unified commands
 
 From the repository/worktree root:
 
 ```bash
-cmake -S rust-qt -B build/rust-qt
+cmake -S rust-qt -B build/rust-qt -DCMAKE_BUILD_TYPE=Release
 cmake --build build/rust-qt --parallel
 ctest --test-dir build/rust-qt --output-on-failure
 ```
@@ -81,12 +96,14 @@ cargo build --release
 # Rust only
 ./scripts/run-core-tests.sh --rust-only
 
-# C++ only (CMake build + CTest; CMake still invokes cargo build --release)
+# C++ only (CMake build + CTest; CMake invokes Cargo with the selected profile)
 ./scripts/run-core-tests.sh --cpp-only
 
 # Individual component (short names are normalized to the CTest target)
 ./scripts/run-core-tests.sh --cpp-only --component qstring
-./scripts/run-core-tests.sh --cpp-only --component core_integration
+./scripts/run-core-tests.sh --cpp-only --component runtime_state
+./scripts/run-core-tests.sh --cpp-only --component dynamic_library_elf_check
+./scripts/run-core-tests.sh --cpp-only --component installed_consumer_check
 ./scripts/run-core-tests.sh --cpp-only --component qdatetime
 
 # Verbose build / CTest output
@@ -102,18 +119,13 @@ CXX=clang++ CC=clang ./scripts/run-core-tests.sh --cpp-only \
 # Optional differential run against system Qt 6 (package prefix or Qt CMake dir)
 ./scripts/run-core-tests.sh --cpp-only --differential /usr \
     --build-dir build/rust-qt-differential
-
-# Treat known-limitation wrapper results as real failures
-./scripts/run-core-tests.sh --cpp-only --strict
 ```
 
 Other options: `--build-dir DIR` (relative paths are relative to the worktree
 root), `--full` (default mode), and `JOBS=N` in the environment. `--rust-only`
 cannot be combined with C++-only options. The default build directory is
 `build/rust-qt`, with `-asan`/`-ubsan`/`-tsan` and/or `-differential` suffixes
-when those options are used. `--strict` exports
-`QTRUST_STRICT_KNOWN_FAILURES=1`, which disables the known-limitation
-translation in the QObject wrapper.
+when those options are used.
 
 ## Test coverage and intentional skips
 
@@ -184,6 +196,25 @@ system local-time behavior are out of scope and are not tested.
 offset and pre-epoch behavior. The non-null `QString::toUtf8()` path is
 intentionally not called for the same FFI defect documented above.
 
+### `runtime_state_test`
+
+`runtime_state_test` links two translation units against the shared library and
+verifies the process-wide Rust runtime state:
+
+- both TUs obtain the same custom type ID from `qRegisterMetaType`;
+- duplicate registration increments the shared registry exactly once;
+- `qMetaTypeId`, `QMetaType::fromType`, and `qmt_from_name` agree;
+- `QVariant` equality and value roundtrip work across TUs;
+- `QString` values and append work across TUs;
+- 500 iterations of `QVariant`/`QString` creation and destruction leave the
+  custom registry count stable.
+
+This validates the single-DSO architecture: all translation units resolve the
+same FFI symbols from `libqtrust_qtcore.so.1`, so there is one QMetaType
+registry and one Rust allocator per process. Separate executables start with a
+fresh registry (the installed consumer observes custom type ID `65536` in each
+process).
+
 ### `qobject_test` scope and status
 
 `tests/cpp/qobject_test.cpp` contains eight lifecycle-oriented test functions:
@@ -205,73 +236,133 @@ support.
 Two integration facts matter:
 
 - The test uses `<cassert>`. `CMakeLists.txt` builds in Release by default,
-  which defines `NDEBUG` and silently compiled all checks out. The test source
-  now has `#undef NDEBUG` before `<cassert>` so its assertions are always
-  active.
-- On this branch `cpp/qtcore/src/qobject_compat.cpp` allocates `QObjectData`
-  and records the C++ parent pointer, but does not call `qobject_new()` or
-  register objects with the Rust object registry. Consequently parent
-  destruction does not cascade to children, and with assertions active the
-  binary aborts at `test_parent_destruction` (expected destruction count 4,
-  actual 1). `tests/run_qobject_test.sh` translates only that exact known
-  assertion into CTest's `SKIP` return code 77. Any other failure is
-  propagated. `QTRUST_STRICT_KNOWN_FAILURES=1`/`--strict` turns the known
-  failure into a failure. The known limitation also leaks child objects if run
-  directly under ASan/LSan or Valgrind; it is excluded from the default
-  Valgrind pass.
+  which defines `NDEBUG` and would compile all checks out. The test source has
+  `#undef NDEBUG` before `<cassert>` so its assertions are always active.
+- `cpp/qtcore/src/qobject_compat.cpp` allocates `QObjectData` and registers
+  each object with the Rust registry from the constructor via
+  `qobject_register()`. Destruction queries `qobject_begin_destroy()`, deletes
+  children returned by `qobject_take_next_child()`, and unregisters with
+  `qobject_unregister_child()`; `setParent()` uses `qobject_set_parent()`.
+  Parent destruction therefore cascades to all children, reparenting updates
+  both sides, and cyclic parenting is rejected. `qobject_test` is a regular
+  CTest target and passes all eight lifecycle cases in Release, Debug,
+  sanitizer, and Valgrind runs.
+
+The test executable links dynamically to the public `QObject`/`QObjectData`
+C++ symbols in `libqtrust_qtcore.so.1`; `link_dependency_check` accepts those
+public C++ dynamic references as well as FFI references. The eight
+`qobject_*` FFI entries used by the wrapper are exported from the DSO under
+`QTRUST_QT_CORE_1.0`; no internal allocation hook is used or exported.
 
 ### `qmetatype_test`
 
-`tests/cpp/qmetatype_test.cpp` runs 29 checks. On the current `dev` baseline
-(which contains commit `7bb54f8b`, aligning the over-aligned registration
-assertion with Qt 6's `alignOf()` behavior) all 29 checks pass, including
-`test_over_aligned_type_registration`. The test is registered directly as a
-normal CTest target with no skip wrapper.
+`tests/cpp/qmetatype_test.cpp` runs 29 checks. On the current baseline all 29
+checks pass, including `test_over_aligned_type_registration` (aligned with
+Qt 6's `alignOf()` behavior by the earlier `7bb54f8b` baseline commit). The
+test is registered directly as a normal CTest target with no skip wrapper.
 
 ## Link-dependency verification
 
 CTest includes `link_dependency_check`, which runs
-`tests/verify_link_dependencies.sh` over all normal test executables (not the
-optional reference-Qt binary). It fails if:
+`tests/verify_link_dependencies.sh` over the shared library and all normal test
+executables (not the optional reference-Qt binary). It fails if:
 
-- `ldd` reports any `libQt<...>Core` shared library; or
-- `nm` finds no Rust Qt Core FFI symbols (`qba_*`, `qstr_*`, `qmt_*`,
-  `qvar_*`, `qdate_*`, `qtime_*`, `qdatetime_*`, `qobject_*`).
+- an executable lacks `NEEDED libqtrust_qtcore.so.1`;
+- `ldd`/`readelf` reports a system `libQt<...>Core` or a `libqt_core.so`
+  dependency;
+- `ldd` reports `not found` or an unresolved dependency;
+- the executable has no dynamic undefined references to public FFI or C++
+  symbols from the library;
+- the executable contains local definitions of Rust FFI symbols (statically
+  embedded runtime);
+- an executable has a non-`$ORIGIN` RPATH/RUNPATH.
 
 Reproduce manually from the worktree root:
 
 ```bash
-# Inspect the generated link line: should contain qtrust_qtcore and the
-# absolute path to rust-qt/target/release/libqt_core.a, never -lQt*Core.
+# Inspect the generated link line: should link qtrust_qtcore only, never
+# libqt_core.a or -lQt*Core.
 cat build/rust-qt/CMakeFiles/qstring_test.dir/link.txt
 
-# Runtime dependencies: should list libstdc++, libm, libgcc_s, libc and the
-# dynamic loader, with no Qt libraries.
+# Runtime dependencies: libqtrust_qtcore.so.1, libstdc++, libm, libgcc_s,
+# libc and the loader; no Qt libraries.
 ldd build/rust-qt/qstring_test
-readelf -d build/rust-qt/qstring_test | grep NEEDED
+readelf -d build/rust-qt/qstring_test | grep -E 'NEEDED|RUNPATH|RPATH'
 
-# Confirm the Rust archive exports the FFI entry points and the executable
-# contains them.
+# Dynamic references to public library symbols (not local FFI definitions).
+nm -D --undefined-only build/rust-qt/qstring_test \
+    | grep -E 'qstr_|qmt_|qvar_|QMetaType|QVariant'
+
+# The archive still defines the FFI entry points, but it is embedded only in
+# the shared library, not linked into the executable.
 nm -g --defined-only rust-qt/target/release/libqt_core.a \
-    | grep -E ' T (qstr_new_from_utf8|qba_new|qmt_init_registry|qvar_new|qdate_new|qtime_new|qdatetime_new|qobject_new)$'
-nm build/rust-qt/qstring_test | grep -E ' [Tt] (qstr_new_from_utf8|qba_new|qvar_new)'
-
-# Static libraries used by the tests
-ls -l build/rust-qt/libqtrust_qtcore.a rust-qt/target/release/libqt_core.a
+    | grep -E ' T (qstr_new_from_utf8|qba_new|qmt_init_registry|qvar_new|qdate_new|qtime_new|qdatetime_new|qobject_register)$'
 ```
 
-`build/rust-qt/libqtrust_qtcore.a` holds the C++ compatibility wrappers;
-`rust-qt/target/release/libqt_core.a` holds the Rust implementation and C ABI
-exports. Expected runtime dependencies of test binaries are only
-`libstdc++.so.6`, `libm.so.6`, `libgcc_s.so.1`, `libc.so.6` and the loader.
+Expected test executable dependencies are `libqtrust_qtcore.so.1`,
+`libstdc++.so.6`, `libm.so.6`, `libgcc_s.so.1`, `libc.so.6`, and the loader.
 The optional `core_value_diff_reference` binary intentionally links the
-external `Qt6::Core` target; `core_value_diff_rust` must not.
+external `Qt6::Core` target; `core_value_diff_rust` links
+`libqtrust_qtcore.so.1` and must not link QtCore.
+
+## Shared-library ELF verification
+
+`dynamic_library_elf_check` runs `tests/verify_dynamic_library.sh` against the
+built DSO and optional linker map. It checks ELF type `DYN`, SONAME
+`libqtrust_qtcore.so.1`, relocatable RUNPATH, exported FFI/C++ allow-list,
+absence of Rust/internal exports, undefined-symbol/`ldd -r` cleanliness, no
+QtCore/`libqt_core.so` dependency, version node `QTRUST_QT_CORE_1.0`, and
+whole-archive evidence in a GNU BFD map when present.
+
+```bash
+bash rust-qt/tests/verify_dynamic_library.sh \
+  build/rust-qt/lib/libqtrust_qtcore.so.1.0.0 \
+  build/rust-qt/qtrust_qtcore.map   # omit map if the active linker lacks -Map
+```
+
+See [`DYNAMIC_LIBRARY_SYMBOLS.md`](DYNAMIC_LIBRARY_SYMBOLS.md) for the complete
+export inventory, linker-map counts, undefined-symbol table, and ELF output.
+The latest Linux Release library has 230 exported dynamic symbols (169 FFI +
+61 public C++), no internal Rust leaks, 52 standard-runtime undefined imports
+resolved by NEEDED libraries, `RUNPATH [$ORIGIN]`, and no development paths in
+its strings.
+
+## Installed consumer verification
+
+`installed_consumer_check` is registered in non-sanitized builds. It:
+
+1. stages `cmake --install` into a temporary prefix;
+2. verifies the installed library/SONAME symlinks, public headers, and CMake
+   package files;
+3. rejects static archives, test sources, or embedded development paths in the
+   installed tree;
+4. configures an independent out-of-source consumer with only
+   `CMAKE_PREFIX_PATH=<prefix>` and `find_package(QTRustCore CONFIG REQUIRED)`;
+5. verifies the imported target propagates C++20 and the relocatable include
+   directory, and that compile/link commands use only the staged prefix;
+6. runs two different consumer executables three times each without
+   `LD_LIBRARY_PATH`.
+
+The consumer uses multiple translation units, a custom registered type,
+`QVariant` equality/roundtrip, `QString` operations, `QByteArray`,
+`QDate`/`QTime`/`QDateTime`, and `QObject` parent/child construction. Each run
+reports `consumer_one`/`consumer_two: installed consumer checks passed` with
+process-local custom type ID `65536`; the registry remains stable across 300
+repeated object constructions. Run it directly with:
+
+```bash
+bash rust-qt/tests/verify_installed_consumer.sh \
+  --cmake "$(command -v cmake)" \
+  --build-dir build/rust-qt \
+  --source-dir rust-qt/tests/installed_consumer \
+  --dev-source-dir rust-qt
+```
 
 ## Sanitizers
 
 CMake options (off by default, applied to C++ targets; the Rust static library
-is built by Cargo without sanitizer instrumentation unless you rebuild it
-separately with matching `RUSTFLAGS`):
+is built by Cargo without sanitizer instrumentation unless rebuilt separately
+with matching `RUSTFLAGS`):
 
 ```bash
 cmake -S rust-qt -B build/rust-qt-asan \
@@ -298,11 +389,20 @@ Compatibility and caveats:
   static library is not instrumented by these CMake options, so the TSan CTest
   run validates the C++ wrapper/runtime path, not races inside Rust. Run Cargo
   tests with matching Rust sanitizer tooling separately for Rust coverage.
+- Clang on Linux defaults to the static sanitizer runtime, which cannot be
+  linked into the shared library with `-z defs`. CMake adds `-shared-libsan` and
+  stages the matching shared runtime next to the library
+  (`libclang_rt.asan.so`, `libclang_rt.ubsan_standalone.so`, or
+  `libclang_rt.tsan.so`). Library `$ORIGIN` and test `$ORIGIN/lib` RUNPATHs
+  locate them without absolute paths or `LD_LIBRARY_PATH`.
+- The installed-consumer CTest is omitted in sanitizer builds because a normal
+  production consumer is not linked with sanitizer flags and the exported
+  package must not propagate them. Sanitizer runs therefore register 10 tests:
+  all 10 pass, 0 failed.
 - On this container, GCC 16 sanitizer links fail because
   `/usr/lib/gcc/x86_64-redhat-linux/16/libasan.so` (and the corresponding
   UBSan/TSan linker scripts) reference missing 64-bit runtime files such as
-  `/usr/lib64/libasan.so.8.0.0`. Use Clang 23 for sanitizer runs with a fresh
-  build directory:
+  `/usr/lib64/libasan.so.8.0.0`. Use Clang 23 with a fresh build directory:
 
 ```bash
 CXX=clang++ CC=clang ./scripts/run-core-tests.sh --cpp-only \
@@ -313,8 +413,8 @@ CXX=clang++ CC=clang ./scripts/run-core-tests.sh --cpp-only \
     --sanitizer tsan --build-dir build/rust-qt-tsan-clang
 ```
 
-`qobject_test` is classified as a known CTest skip before LSan runs in these
-runs; do not treat that as sanitizer coverage of QObject.
+`qobject_test` now participates in all sanitizer runs; the Rust staticlib
+itself remains uninstrumented by these CMake flags.
 
 ## Valgrind
 
@@ -336,10 +436,19 @@ DEBUGINFOD_URLS="" valgrind \
 ./scripts/run-core-tests.sh --cpp-only --valgrind --component qstring
 ```
 
-The script fails on Valgrind-detected errors (`--error-exitcode=99`) or a
-nonzero test status, and skips `qobject_test` with an explicit message because
-its known assertion aborts before a meaningful leak check. Valgrind reports
-are only meaningful for the non-sanitized build; do not mix with ASan/TSan.
+The default Valgrind set is `qbytearray_test`, `qstring_test`,
+`qvariant_test`, `qdatetime_test`, `qmetatype_test`, `qobject_test`,
+`core_integration_test`, and `runtime_state_test`. The script fails on
+Valgrind-detected errors (`--error-exitcode=99`) or a nonzero test status.
+Valgrind reports are only meaningful for the non-sanitized build; do not mix
+with ASan/TSan.
+
+All eight default targets report `ERROR SUMMARY: 0 errors`,
+`definitely lost: 0`, and `indirectly lost: 0`. Valgrind also reports
+`possibly lost` allocations from process-lifetime Rust registry/global
+initialization; these are not errors under the configured leak categories and
+must not be described as an absolute zero-leak result. See the execution
+report for per-binary counts.
 
 ## Differential testing against a reference Qt
 
@@ -371,11 +480,24 @@ compares the outputs with `diff -u`.
 
 Compatibility is only claimed for the cases actually executed by the reference
 binary. If the reference executable was not built or not run, do not report a
-differential result. In the current execution, the reference Qt 6.12.1 binary
-ran and matched the Rust output for the 61 normalized lines collected in the
-report; one known divergence is intentionally not emitted by the probe:
-`QByteArray::clear()` makes the array null in Qt (`isNull() == true`), while
-the Rust implementation keeps a non-null empty buffer (`isNull() == false`).
-The probe still checks `size()` and `isEmpty()` after `clear()`. Build
-warnings from Qt 6.12.1's deprecated `Qt::TimeSpec` overloads are expected and
-do not affect the result.
+differential result. In the latest execution, the reference Qt 6.12.1 binary
+ran and matched the Rust output for 61 normalized lines; one known divergence
+is intentionally not emitted by the probe: `QByteArray::clear()` makes the
+array null in Qt (`isNull() == true`), while the Rust implementation keeps a
+non-null empty buffer (`isNull() == false`). The probe still checks `size()`
+and `isEmpty()` after `clear()`. Build warnings from Qt 6.12.1's deprecated
+`Qt::TimeSpec` overloads are expected and do not affect the result.
+
+## Remaining limitations
+
+- QObject coverage is lifecycle-only: no `QMetaObject`/`Q_OBJECT`, signals or
+  slots, properties, events/timers, `deleteLater`, thread affinity, or
+  `findChild`/`findChildren`.
+- `qstring_test` has three explicit skipped checks: handle-backed `toUtf8()`,
+  null/empty equality, and append to a default-constructed string.
+- `QByteArray::clear()` nullness differs from Qt 6.12.1.
+- Named time zones, `QTimeZone`, DST/local-time behavior, full Qt API surface,
+  original Qt test suite, Rust-instrumented sanitizers, and Windows/macOS/MSVC
+  validation remain out of scope.
+- Valgrind reports process-lifetime Rust globals as `possibly lost`; no
+  absolute zero-leak claim is made.

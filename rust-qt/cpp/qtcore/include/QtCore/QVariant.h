@@ -11,6 +11,7 @@
 #define QT_CORE_EXPORT
 #endif
 
+#include <QtCore/QTRUST_EXPORT.h>
 #include <QtCore/QMetaType/QMetaType.h>
 #include <QtCore/QMetaType/QMetaTypeId.h>
 #include <QtCore/QByteArray.h>
@@ -27,23 +28,23 @@ using qreal = double;
 
 // C ABI implemented in Rust (crates/qt-core/src/qvariant_ffi.rs)
 extern "C" {
-void *qvar_new();
-void *qvar_from_type(int type_id, const void *copy);
-void *qvar_from_type_move(int type_id, void *src);
-void *qvar_clone(void *handle);
-void qvar_destroy(void *handle);
-void qvar_clear(void *handle);
-int qvar_type_id(void *handle);
-const char *qvar_type_name(void *handle);
-int qvar_is_valid(void *handle);
-int qvar_is_null(void *handle);
-int qvar_is_detached(void *handle);
-void qvar_detach(void *handle);
-const void *qvar_const_data(void *handle);
-void *qvar_data(void *handle);
-int qvar_equals(void *lhs, void *rhs);
-int qvar_can_convert(void *handle, int target_type_id);
-int qvar_convert(void *handle, int target_type_id);
+QTRUST_EXPORT void *qvar_new();
+QTRUST_EXPORT void *qvar_from_type(int type_id, const void *copy);
+QTRUST_EXPORT void *qvar_from_type_move(int type_id, void *src);
+QTRUST_EXPORT void *qvar_clone(void *handle);
+QTRUST_EXPORT void qvar_destroy(void *handle);
+QTRUST_EXPORT void qvar_clear(void *handle);
+QTRUST_EXPORT int qvar_type_id(void *handle);
+QTRUST_EXPORT const char *qvar_type_name(void *handle);
+QTRUST_EXPORT int qvar_is_valid(void *handle);
+QTRUST_EXPORT int qvar_is_null(void *handle);
+QTRUST_EXPORT int qvar_is_detached(void *handle);
+QTRUST_EXPORT void qvar_detach(void *handle);
+QTRUST_EXPORT const void *qvar_const_data(void *handle);
+QTRUST_EXPORT void *qvar_data(void *handle);
+QTRUST_EXPORT int qvar_equals(void *lhs, void *rhs);
+QTRUST_EXPORT int qvar_can_convert(void *handle, int target_type_id);
+QTRUST_EXPORT int qvar_convert(void *handle, int target_type_id);
 }
 
 QT_BEGIN_NAMESPACE
@@ -67,7 +68,7 @@ QT_BEGIN_NAMESPACE
  * toInt()/toString()/..., serialization, QVariant::Type deprecated
  * conversions, in-place construction, std::variant helpers.
  */
-class QVariant {
+class QTRUST_EXPORT QVariant {
 public:
     enum Type {
         Invalid = QMetaType::UnknownType,

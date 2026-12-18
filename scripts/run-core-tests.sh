@@ -9,7 +9,6 @@
 #   scripts/run-core-tests.sh --cpp-only --sanitizer asan
 #   scripts/run-core-tests.sh --cpp-only --valgrind
 #   scripts/run-core-tests.sh --cpp-only --differential /usr --component differential_core_values
-#   scripts/run-core-tests.sh --cpp-only --strict  # do not skip known QObject failure
 set -euo pipefail
 
 ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -21,7 +20,6 @@ VERBOSE=0
 SANITIZER=""
 VALGRIND=0
 DIFF_QT_DIR=""
-STRICT=0
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
 
 usage() {
@@ -44,8 +42,6 @@ Selection / options:
                           after CTest (requires valgrind on PATH)
   --differential QTDIR    Enable differential reference build using Qt 6 at
                           QTDIR (prefix or CMake package dir, e.g. /usr)
-  --strict                Treat the known QObject lifecycle failure as a
-                          failure instead of a CTest SKIP
   --verbose               Verbose CMake build and CTest output
   -h, --help              Show this help
 
@@ -92,10 +88,6 @@ while [ "$#" -gt 0 ]; do
             DIFF_QT_DIR="$2"
             shift 2
             ;;
-        --strict)
-            STRICT=1
-            shift
-            ;;
         --verbose)
             VERBOSE=1
             shift
@@ -132,10 +124,10 @@ fi
 
 if [ -n "$COMPONENT" ]; then
     case "$COMPONENT" in
-        qbytearray|qstring|qdatetime|qobject|qvariant|qmetatype|core_integration)
+        qbytearray|qstring|qdatetime|qobject|qvariant|qmetatype|core_integration|runtime_state)
             COMPONENT="${COMPONENT}_test"
             ;;
-        *_test|link_dependency_check|differential_core_values)
+        *_test|link_dependency_check|dynamic_library_elf_check|installed_consumer_check|differential_core_values)
             ;;
         *)
             echo "Unknown component '$COMPONENT'" >&2
@@ -205,11 +197,6 @@ run_ctest() {
     if [ -n "$COMPONENT" ]; then
         ctest_args+=(-R "^${COMPONENT}$")
     fi
-    if [ "$STRICT" -eq 1 ]; then
-        export QTRUST_STRICT_KNOWN_FAILURES=1
-    else
-        export QTRUST_STRICT_KNOWN_FAILURES=0
-    fi
     echo "==> ctest"
     (cd "$BUILD_DIR" && ctest "${ctest_args[@]}")
 }
@@ -221,14 +208,10 @@ run_valgrind() {
     fi
 
     local tests=(qbytearray_test qstring_test qvariant_test qdatetime_test
-                 qmetatype_test core_integration_test)
+                 qmetatype_test qobject_test core_integration_test runtime_state_test)
     if [ -n "$COMPONENT" ]; then
         case "$COMPONENT" in
-            qobject_test)
-                echo "==> valgrind: qobject_test SKIPPED (known limitation: parent-child cascade assertion fails before leak check)"
-                return 0
-                ;;
-            link_dependency_check|differential_core_values)
+            link_dependency_check|dynamic_library_elf_check|installed_consumer_check|differential_core_values)
                 echo "==> valgrind: nothing to run for $COMPONENT"
                 return 0
                 ;;

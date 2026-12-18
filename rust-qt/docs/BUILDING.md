@@ -1,10 +1,15 @@
 # Building and Testing Qt Rust Foundation
 
-> **Updated test/build workflow:** authoritative infrastructure, sanitizer,
-> Valgrind, differential-testing and link-verification instructions are in
-> [`CORE_TESTING.md`](../../CORE_TESTING.md) at the worktree root; latest
-> results are in [`CORE_TEST_EXECUTION_REPORT.md`](../../CORE_TEST_EXECUTION_REPORT.md).
-> This file is kept for historical build notes.
+> **Current workflow:** The consumer artifact is the shared library
+> `libqtrust_qtcore.so.1.0.0` (CMake target/package `QTRust::Core`). The Rust
+> crate builds a static archive as an internal input, which is embedded
+> privately with whole-archive semantics into the shared library. See
+> [`CORE_TESTING.md`](../../CORE_TESTING.md) for the complete test workflow,
+> [`DYNAMIC_LIBRARY_ARCHITECTURE.md`](../../DYNAMIC_LIBRARY_ARCHITECTURE.md)
+> for architecture, [`DYNAMIC_LIBRARY_BUILDING.md`](../../DYNAMIC_LIBRARY_BUILDING.md)
+> for build/install/package details, and
+> [`DYNAMIC_LIBRARY_SYMBOLS.md`](../../DYNAMIC_LIBRARY_SYMBOLS.md) for
+> symbol/ELF verification.
 
 ## Prerequisites
 
@@ -13,16 +18,19 @@
   rustup install nightly-2026-11-26
   rustup component add rust-src --toolchain nightly-2026-11-26
   ```
-- **CMake:** 3.16 or later
-- **C++ compiler:** GCC 13+, Clang 16+, or MSVC 2022+
-- **Internet:** only for initial `rustup` installation
+- **CMake:** 3.16 or later (both 3.16 fallback and CMake 3.24+ whole-archive
+  generator-expression paths are supported; tested with 3.16.8 and 4.2).
+- **C++ compiler:** GCC 13+, Clang 16+, or MSVC 2022+ (C++20 required;
+  Windows/macOS builds are not validated in this environment).
+- **Internet:** only for initial `rustup` installation; Cargo workspace has no
+  external crate dependencies.
 
 ## Quick Start
 
 From the repository/worktree root:
 
 ```bash
-cmake -S rust-qt -B build/rust-qt
+cmake -S rust-qt -B build/rust-qt -DCMAKE_BUILD_TYPE=Release
 cmake --build build/rust-qt --parallel
 ctest --test-dir build/rust-qt --output-on-failure
 ```
@@ -33,88 +41,137 @@ Or run the unified Cargo + CMake/CTest runner:
 ./scripts/run-core-tests.sh
 ```
 
-## Build Modes
+## Build Outputs
 
-### Release (default)
-```bash
-cmake .. -DCMAKE_BUILD_TYPE=Release
-make
-```
-Optimized build. Suitable for testing and production.
-
-### Debug
-```bash
-cmake .. -DCMAKE_BUILD_TYPE=Debug
-make
-```
-Unoptimized build with debug symbols. Useful for debugging.
-
-## Component Breakdown
-
-### 1. Rust Libraries
+### 1. Rust workspace (build-time input)
 
 ```bash
-# Build Rust workspace (qt-ffi + qt-core)
 cd rust-qt
 cargo build --release
-
 # Output: target/release/libqt_core.a
 #         target/release/libqt_ffi.a
 ```
 
-### 2. C++ Compatibility Library
+`libqt_core.a` contains the Rust runtime and C ABI implementation. It is linked
+privately into the shared library with whole-archive semantics so all FFI
+objects referenced by inline C++ headers are included.
+
+### 2. Shared library and CMake package
 
 ```bash
-cd rust-qt/build
-cmake .. -DCMAKE_BUILD_TYPE=Release
-make qtrust_qtcore
+cmake -S rust-qt -B build/rust-qt -DCMAKE_BUILD_TYPE=Release
+cmake --build build/rust-qt --parallel
 
-# Output: build/lib/libqtrust_qtcore.a
+# Outputs:
+#   build/rust-qt/lib/libqtrust_qtcore.so
+#   build/rust-qt/lib/libqtrust_qtcore.so.1
+#   build/rust-qt/lib/libqtrust_qtcore.so.1.0.0
 ```
 
-### 3. Test Executable
+`qtrust_qtcore` is an ELF `DYN` shared object on Linux with SONAME
+`libqtrust_qtcore.so.1`, relocatable RUNPATH `$ORIGIN`, hidden internal
+symbols, and exported public C++ wrappers/FFI under version node
+`QTRUST_QT_CORE_1.0`. No static compatibility library is produced or
+installed.
+
+### 3. Test executables
+
+All normal tests link dynamically against `libqtrust_qtcore.so.1` with build
+RUNPATH `$ORIGIN/lib`. They never link `libqt_core.a` or a system Qt Core.
+
+## Build Modes
+
+### Release (default)
+```bash
+cmake -S rust-qt -B build/rust-qt -DCMAKE_BUILD_TYPE=Release
+cmake --build build/rust-qt --parallel
+```
+Uses Cargo's `release` profile and optimized C++ flags. Suitable for testing
+and distribution.
+
+### Debug
+```bash
+cmake -S rust-qt -B build/rust-qt-debug -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/rust-qt-debug --parallel
+```
+Uses Cargo's `debug` profile (`target/debug/libqt_core.a`) and unoptimized C++
+debug flags. Both Debug and Release builds were validated with 11 CTests
+registered and all passing.
+
+## Installation and Downstream Use
 
 ```bash
-# Automatically built with `make`
-# Output: build/qbytearray_test
+cmake --install build/rust-qt --prefix /opt/qtrust
 ```
+
+Installed layout (paths follow `GNUInstallDirs`):
+
+```text
+/opt/qtrust/include/QtCore/...        # public C++ and FFI headers
+/opt/qtrust/include/qt-ffi/...        # FFI status header
+/opt/qtrust/lib*/libqtrust_qtcore.so* # versioned DSO + symlinks
+/opt/qtrust/lib*/cmake/QTRustCore/    # Config, ConfigVersion, Targets
+```
+
+No static archive or test sources are installed. Downstream CMake:
+
+```cmake
+find_package(QTRustCore CONFIG REQUIRED)
+
+add_executable(my_app main.cpp)
+target_link_libraries(my_app PRIVATE QTRust::Core)
+```
+
+Set `CMAKE_PREFIX_PATH` (or `QTRustCore_DIR`) to the install prefix. The
+imported `QTRust::Core` target propagates the installed include directory and
+`cxx_std_20`; it does not propagate the Rust archive or private
+thread/dl dependencies.
+
+The `installed_consumer_check` CTest stages an install and validates an
+independent out-of-source consumer with two executables, repeated runs,
+custom QMetaType registration across translation units, and no
+`LD_LIBRARY_PATH`. See `DYNAMIC_LIBRARY_BUILDING.md` for the complete check.
 
 ## Running Tests
 
-Use CTest from the worktree root (see `CORE_TESTING.md` for individual
-components, sanitizers, Valgrind and differential testing):
+Use CTest from the build directory:
 
 ```bash
 ctest --test-dir build/rust-qt --output-on-failure
 ```
 
-The historical `qbytearray_test` executable is at `build/rust-qt/qbytearray_test`
-and expects 20 passing checks. Other CMake/CTest targets include
-`qstring_test`, `qdatetime_test`, `qvariant_test`, `qmetatype_test`,
-`qobject_test`, `core_integration_test` and `link_dependency_check`; see
-`CORE_TEST_EXECUTION_REPORT.md` for known skipped limitations.
+The standard Release CTest run has 11 tests: all 11 pass, 0 fail. Targets
+include:
+
+- `qbytearray_test` (20 checks)
+- `qstring_test` (153 passed, 0 failed, 3 explicit known-limitation skips)
+- `qdatetime_test`
+- `qvariant_test` (20 checks)
+- `qmetatype_test` (29 checks including over-aligned registration)
+- `core_integration_test`
+- `runtime_state_test` (shared QMetaType/runtime state across 2 TUs)
+- `qobject_test` (lifecycle and parent-child cascade; 8 cases)
+- `link_dependency_check` (dynamic linkage/ELF dependency verification)
+- `dynamic_library_elf_check` (DSO ELF/symbol/version/optional map check)
+- `installed_consumer_check` (non-sanitized builds)
+
+Optional differential target `differential_core_values` is added with
+`-DQTRUST_ENABLE_DIFFERENTIAL=ON -DQTRUST_REFERENCE_QT_DIR=/usr`; it compares
+the Rust shared-library build against system Qt 6.12.1.
+
+See `CORE_TESTING.md` for sanitizer, Valgrind, differential, and individual
+component commands.
 
 ### C++ Integration Tests
 
 ```bash
-cd rust-qt/build
-./qbytearray_test
+build/rust-qt/qbytearray_test
 ```
 
-Expects 20 tests to pass:
-- Default construction / null semantics
-- Construction from C string / pointer + length
-- Copy and move constructors
-- Copy and move assignment
-- Copy-on-write verification
-- Append / append operators (+=)
-- Clear / resize
-- Equality / inequality
-- Embedded null bytes
-- STL iterators
-- std::string conversion
-- Swap
-- Capacity / reserve
+Expects 20 checks to pass covering default/null construction, C-string and
+pointer+length construction, copy/move, copy-on-write/value behavior,
+append/`+=`, clear/resize, equality, embedded NULs, STL iterators,
+`std::string` conversion, swap, and capacity/reserve.
 
 ### Rust Unit Tests
 
@@ -123,91 +180,87 @@ cd rust-qt
 cargo test -p qt-core
 ```
 
-Tests the Rust `QByteArray` implementation directly, bypassing C++:
-- Default is null
-- from_cstr / from_cstr_null
-- from_ptr_and_len
-- const_data null and non-null
-- Copy is CoW
-- Append / clear
-- Resize truncate and grow
-- Embedded null bytes
-- Equality
-- Detach preserves data
-- Capacity tracking
+Tests the Rust `QByteArray`/other core implementations directly, bypassing C++.
+At the latest validation `cargo test --workspace` passed 86 `qt-core` tests,
+0 failed, 0 ignored (`qt-ffi` has 0 tests).
 
 ## Incremental Builds
 
-CMake detects changes to the Rust source via cargo's fingerprinting. After
-modifying Rust code, run `make` again — it will rebuild only the Rust library
-if sources changed, then relink C++ if needed.
+CMake tracks Rust workspace sources/manifests/lockfile through
+`CONFIGURE_DEPENDS` and a profile-specific stamp, and invokes Cargo with
+`RUSTFLAGS` containing PIC relocation and toolchain/cargo path remapping.
+After modifying Rust code or Rust flags, run the build again:
 
 ```bash
-# After modifying Rust code:
-cd rust-qt/build
-make -j$(nproc)
-
-# CMake will:
-# 1. Run cargo build (fast if only qt-core changed)
-# 2. Copy libqt_core.a to build/lib/
-# 3. Recompile C++ files that depend on the header
-# 4. Relink executables
+cmake --build build/rust-qt --parallel
 ```
+
+Cargo rebuilds affected Rust objects, then CMake relinks
+`libqtrust_qtcore.so.1.0.0` and test executables as needed. Changing Cargo
+profile or environment `RUSTFLAGS` also triggers a rebuild; use a fresh build
+directory if switching sanitizer/compiler configuration.
 
 ## Clean Build
 
 ```bash
-# Full clean
-cd rust-qt
-rm -rf build/ target/
-
-# Rebuild from scratch
-mkdir build && cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release
-make -j$(nproc)
+rm -rf build/rust-qt rust-qt/target
+cmake -S rust-qt -B build/rust-qt -DCMAKE_BUILD_TYPE=Release
+cmake --build build/rust-qt --parallel
 ```
+
+Do not commit `rust-qt/target/` or build directories.
 
 ## Offline Builds
 
-After the initial `cargo build` downloads all dependencies (none required —
-this project has zero external dependencies), all subsequent builds are fully
-offline. No network access needed.
+After the initial `cargo build` resolves the local workspace (no external
+dependencies are required), builds work offline:
 
 ```bash
-# First build (downloads nothing — all deps are std)
-cargo build --release
-
-# Subsequent builds work offline
 cargo build --release
 ```
 
-## Installation (Future)
+## CMake Options
 
-```bash
-cmake --install build --prefix /usr/local
-# Installs:
-#   /usr/local/lib/libqtrust_qtcore.a
-#   /usr/local/include/QtCore/QByteArray.h
-```
+- `QTRUST_ENABLE_ASAN`, `QTRUST_ENABLE_UBSAN`, `QTRUST_ENABLE_TSAN` — C++
+  sanitizer targets; mutually exclusive rules enforced; Clang/Linux
+  automatically uses `-shared-libsan` and stages the shared runtime next to the
+  library.
+- `QTRUST_ENABLE_DIFFERENTIAL` + `QTRUST_REFERENCE_QT_DIR` — optional reference
+  Qt 6 comparison build.
+- `QTRUST_FORCE_WHOLE_ARCHIVE_FALLBACK` — force raw whole-archive flags even on
+  CMake 3.24+ (used to validate the CMake 3.16 fallback path).
+- `QTRUST_CARGO_PROFILE` — `debug` or `release` override for multi-config
+  generators.
+- `QTRUST_RUSTFLAGS` — cached Rust flags string for the embedded archive.
 
 ## Troubleshooting
 
 ### "error: no matching package named qt_ffi"
-Make sure `Cargo.toml` has `qt-ffi = { path = "../qt-ffi" }`.
+Make sure `rust-qt/Cargo.toml` contains `qt-ffi = { path = "../qt-ffi" }`.
 
 ### "CMake Error: FindRust.cmake"
-This project does NOT use CMake's `find_package(Rust)`. It uses cargo directly.
-If you see this error, you may have an old CMakeLists.txt.
+This project does NOT use CMake's `find_package(Rust)`. It invokes Cargo
+directly through `QtRustLibs`.
 
-### Linker: "Couldn't find library qt_core"
-Make sure `build/lib/libqt_core.a` exists. If not, run:
-```bash
-cd rust-qt/build
-make QtRustCoreLib
-```
+### Linker: "Couldn't find library qt_core" or unresolved `qba_*`/`qmt_*`
+The Rust archive must be embedded inside `libqtrust_qtcore.so`, not linked as
+a separate shared library. Check that CMake selected the whole-archive branch
+and that `RUSTFLAGS` includes PIC (`-C relocation-model=pic`). Inspect the
+link line in `CMakeFiles/qtrust_qtcore.dir/link.txt`.
+
+### "undefined reference" from a downstream consumer
+Link `QTRust::Core` after `find_package(QTRustCore CONFIG REQUIRED)` and make
+sure `CMAKE_PREFIX_PATH` includes the prefix used for `cmake --install`. See
+`DYNAMIC_LIBRARY_BUILDING.md`.
 
 ### Rust compilation errors on `#[unsafe(no_mangle)]`
 This requires Rust 1.78+. If you get this error, update your toolchain:
 ```bash
 rustup update nightly
 ```
+
+### Known functional limitations
+QString `toUtf8()` handle-backed path/null-empty semantics/default append,
+QByteArray `clear()` nullness, named time zones, full Qt API coverage, and the
+lifecycle-only QObject scope (no meta-object/signals/slots/events) remain
+documented limitations. They are not fixed by the dynamic-library conversion.

@@ -3,11 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
-
-// ---------------------------------------------------------------------------
-// Visibility macro — staticlib, all symbols exported
-// ---------------------------------------------------------------------------
-#define QTRUST_QOBJECT_EXPORT
+#include <QtCore/QTRUST_EXPORT.h>
 
 // ---------------------------------------------------------------------------
 // Q_DISABLE_COPY macro — prevents copy ctor and copy assignment
@@ -38,7 +34,7 @@ extern "C" {
  * @param obj    Pointer to the QObject instance.
  * @param parent Pointer to the parent QObject, or nullptr.
  */
-QTRUST_QOBJECT_EXPORT void qobject_register(std::uintptr_t obj, std::uintptr_t parent);
+QTRUST_EXPORT void qobject_register(std::uintptr_t obj, std::uintptr_t parent);
 
 /**
  * Mark an object as destructing and return the number of children
@@ -49,7 +45,7 @@ QTRUST_QOBJECT_EXPORT void qobject_register(std::uintptr_t obj, std::uintptr_t p
  * @param obj  Pointer to the QObject being destroyed.
  * @return     Number of children that need to be deleted.
  */
-QTRUST_QOBJECT_EXPORT int qobject_begin_destroy(std::uintptr_t obj);
+QTRUST_EXPORT int qobject_begin_destroy(std::uintptr_t obj);
 
 /**
  * Take the next child pointer for destruction.
@@ -59,7 +55,7 @@ QTRUST_QOBJECT_EXPORT int qobject_begin_destroy(std::uintptr_t obj);
  * @param obj  Pointer to the parent QObject.
  * @return     Pointer to the child QObject to delete, or 0 (nullptr).
  */
-QTRUST_QOBJECT_EXPORT std::uintptr_t qobject_take_next_child(std::uintptr_t obj);
+QTRUST_EXPORT std::uintptr_t qobject_take_next_child(std::uintptr_t obj);
 
 /**
  * Unregister a child from the Rust registry after it has been deleted.
@@ -68,7 +64,7 @@ QTRUST_QOBJECT_EXPORT std::uintptr_t qobject_take_next_child(std::uintptr_t obj)
  *
  * @param child  Pointer to the deleted child QObject.
  */
-QTRUST_QOBJECT_EXPORT void qobject_unregister_child(std::uintptr_t child);
+QTRUST_EXPORT void qobject_unregister_child(std::uintptr_t child);
 
 /**
  * Set the parent of an object at runtime.
@@ -83,7 +79,7 @@ QTRUST_QOBJECT_EXPORT void qobject_unregister_child(std::uintptr_t child);
  *   3 - QObjectCycleDetected
  *   4 - QObjectThreadViolation
  */
-QTRUST_QOBJECT_EXPORT int qobject_set_parent(std::uintptr_t obj, std::uintptr_t parent);
+QTRUST_EXPORT int qobject_set_parent(std::uintptr_t obj, std::uintptr_t parent);
 
 /**
  * Get the parent of an object.
@@ -91,7 +87,7 @@ QTRUST_QOBJECT_EXPORT int qobject_set_parent(std::uintptr_t obj, std::uintptr_t 
  * @param obj  Pointer to the object.
  * @return     Parent pointer, or 0 if none.
  */
-QTRUST_QOBJECT_EXPORT std::uintptr_t qobject_get_parent(std::uintptr_t obj);
+QTRUST_EXPORT std::uintptr_t qobject_get_parent(std::uintptr_t obj);
 
 /**
  * Check if an object is still valid (registered in the Rust registry).
@@ -99,7 +95,7 @@ QTRUST_QOBJECT_EXPORT std::uintptr_t qobject_get_parent(std::uintptr_t obj);
  * @param obj  Pointer to the object.
  * @return     1 if valid, 0 otherwise.
  */
-QTRUST_QOBJECT_EXPORT int qobject_is_valid(std::uintptr_t obj);
+QTRUST_EXPORT int qobject_is_valid(std::uintptr_t obj);
 
 /**
  * Get the number of children for an object (as tracked by Rust).
@@ -107,7 +103,7 @@ QTRUST_QOBJECT_EXPORT int qobject_is_valid(std::uintptr_t obj);
  * @param obj  Pointer to the object.
  * @return     Child count.
  */
-QTRUST_QOBJECT_EXPORT int qobject_child_count(std::uintptr_t obj);
+QTRUST_EXPORT int qobject_child_count(std::uintptr_t obj);
 
 } // extern "C"
 
@@ -126,7 +122,7 @@ QTRUST_QOBJECT_EXPORT int qobject_child_count(std::uintptr_t obj);
  *       parent-child graph. QObjectData.parent is kept in sync
  *       by the C++ wrapper.
  */
-struct QTRUST_QOBJECT_EXPORT QObjectData {
+struct QTRUST_EXPORT QObjectData {
     QObjectData() : q_ptr(nullptr), parent(nullptr) {}
 
     virtual ~QObjectData() = default;
@@ -215,7 +211,7 @@ struct QTRUST_QOBJECT_EXPORT QObjectData {
  * Binary ABI compatibility with the original Qt QObject is **not**
  * guaranteed — the vtable layout and QObjectData structure differ.
  */
-class QTRUST_QOBJECT_EXPORT QObject {
+class QTRUST_EXPORT QObject {
     Q_DISABLE_COPY(QObject)
 
 public:

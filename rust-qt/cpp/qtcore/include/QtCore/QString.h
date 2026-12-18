@@ -31,34 +31,35 @@
 #include <cstring>
 #include <string>
 #include <utility>
+#include <QtCore/QTRUST_EXPORT.h>
 #include "QByteArray.h"
 
 // Type alias matching Qt's qsizetype
 using qsizetype = std::ptrdiff_t;
 
-// C FFI declarations (defined in Rust staticlib)
+// C FFI declarations (defined in Rust Qt Core library)
 extern "C" {
     // Creation / destruction
-    void* qstr_new();
-    void* qstr_new_from_utf16(const unsigned short*, int);
-    void* qstr_new_from_utf8(const char*);
-    void* qstr_clone(void*);
-    void qstr_destroy(void*);
+    QTRUST_EXPORT void* qstr_new();
+    QTRUST_EXPORT void* qstr_new_from_utf16(const unsigned short*, int);
+    QTRUST_EXPORT void* qstr_new_from_utf8(const char*);
+    QTRUST_EXPORT void* qstr_clone(void*);
+    QTRUST_EXPORT void qstr_destroy(void*);
 
     // Accessors
-    int qstr_is_empty(void*);
-    int qstr_is_null(void*);
-    int qstr_equal(void*, void*);
-    qsizetype qstr_size(void*);
-    const unsigned short* qstr_const_data(void*);
-    const unsigned short* qstr_utf16_data(void*);
+    QTRUST_EXPORT int qstr_is_empty(void*);
+    QTRUST_EXPORT int qstr_is_null(void*);
+    QTRUST_EXPORT int qstr_equal(void*, void*);
+    QTRUST_EXPORT qsizetype qstr_size(void*);
+    QTRUST_EXPORT const unsigned short* qstr_const_data(void*);
+    QTRUST_EXPORT const unsigned short* qstr_utf16_data(void*);
 
     // Mutators
-    void qstr_append(void*, void*);
-    void qstr_clear(void*);
+    QTRUST_EXPORT void qstr_append(void*, void*);
+    QTRUST_EXPORT void qstr_clear(void*);
 
     // Conversion
-    void* qstr_to_utf8(void*);
+    QTRUST_EXPORT void* qstr_to_utf8(void*);
 }
 
 /**
@@ -75,7 +76,7 @@ extern "C" {
  *
  * @note This is a partial implementation. See API_COVERAGE.md for details.
  */
-class QString {
+class QTRUST_EXPORT QString {
 public:
     using iterator = const unsigned short*;
     using const_iterator = const unsigned short*;
