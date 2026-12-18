@@ -12,11 +12,13 @@ SOURCE_DIR=""
 DEV_SOURCE_DIR=""
 CONFIG=""
 WORK_DIR=""
+VARIANT="shared"
 
 usage() {
     cat <<'EOF'
 Usage: verify_installed_consumer.sh --cmake PATH --build-dir DIR \
-           --source-dir DIR --dev-source-dir DIR [--config CONFIG] [--work-dir DIR]
+           --source-dir DIR --dev-source-dir DIR [--variant shared|static] \
+           [--config CONFIG] [--work-dir DIR]
 EOF
 }
 
@@ -52,6 +54,11 @@ while [ "$#" -gt 0 ]; do
             WORK_DIR=$2
             shift 2
             ;;
+        --variant)
+            [ "$#" -ge 2 ] || { usage >&2; exit 2; }
+            VARIANT=$2
+            shift 2
+            ;;
         -h|--help)
             usage
             exit 0
@@ -69,6 +76,10 @@ done
 [ -n "$DEV_SOURCE_DIR" ] || { echo "--dev-source-dir is required" >&2; exit 2; }
 [ -d "$BUILD_DIR" ] || { echo "build dir not found: $BUILD_DIR" >&2; exit 2; }
 [ -d "$SOURCE_DIR" ] || { echo "consumer source dir not found: $SOURCE_DIR" >&2; exit 2; }
+case "$VARIANT" in
+    shared|static) ;;
+    *) echo "invalid --variant '$VARIANT'" >&2; exit 2 ;;
+esac
 
 BUILD_DIR=$(cd "$BUILD_DIR" && pwd)
 SOURCE_DIR=$(cd "$SOURCE_DIR" && pwd)
@@ -98,13 +109,40 @@ echo "==> staging install into $PREFIX"
 "$CMAKE" "${install_args[@]}" > "$WORK_DIR/install.log" 2>&1 \
     || { cat "$WORK_DIR/install.log" >&2; exit 1; }
 
-SHARED_LIB=$(find "$PREFIX" -type f -name 'libqtrust_qtcore.so.1.0.0' | head -n 1)
-[ -n "$SHARED_LIB" ] || { echo "FAIL: installed libqtrust_qtcore.so.1.0.0 not found" >&2; exit 1; }
-LIBDIR=$(dirname "$SHARED_LIB")
-[ -L "$LIBDIR/libqtrust_qtcore.so.1" ] \
-    || { echo "FAIL: missing libqtrust_qtcore.so.1 symlink in installed tree" >&2; exit 1; }
-[ -L "$LIBDIR/libqtrust_qtcore.so" ] \
-    || { echo "FAIL: missing libqtrust_qtcore.so symlink in installed tree" >&2; exit 1; }
+LIBDIR=""
+if [ "$VARIANT" = "shared" ]; then
+    SHARED_LIB=$(find "$PREFIX" -type f -name 'libqtrust_qtcore.so.1.0.0' | head -n 1)
+    [ -n "$SHARED_LIB" ] \
+        || { echo "FAIL: installed libqtrust_qtcore.so.1.0.0 not found" >&2; exit 1; }
+    LIBDIR=$(dirname "$SHARED_LIB")
+    [ -L "$LIBDIR/libqtrust_qtcore.so.1" ] \
+        || { echo "FAIL: missing libqtrust_qtcore.so.1 symlink in installed tree" >&2; exit 1; }
+    [ -L "$LIBDIR/libqtrust_qtcore.so" ] \
+        || { echo "FAIL: missing libqtrust_qtcore.so symlink in installed tree" >&2; exit 1; }
+    # A combined build legitimately installs libqtrust_qtcore.a as well; the
+    # important invariant is that no internal, unmerged Cargo archive leaks
+    # into the install tree.
+    if find "$PREFIX" -name 'libqt_core.a' -print -quit | grep -q .; then
+        echo "FAIL: installed tree contains the internal unmerged Rust archive" >&2
+        exit 1
+    fi
+else
+    STATIC_LIB=$(find "$PREFIX" -type f -name 'libqtrust_qtcore.a' | head -n 1)
+    [ -n "$STATIC_LIB" ] \
+        || { echo "FAIL: installed libqtrust_qtcore.a not found" >&2; exit 1; }
+    LIBDIR=$(dirname "$STATIC_LIB")
+    [ "$(head -c 8 "$STATIC_LIB")" = '!<arch>' ] \
+        || { echo "FAIL: installed libqtrust_qtcore.a is not an ar archive" >&2; exit 1; }
+    archive_symbols=$(nm -g --defined-only "$STATIC_LIB" 2>/dev/null || true)
+    for sym in qmt_init_registry qba_new qobject_register; do
+        grep -Eq "[[:space:]]${sym}\$" <<< "$archive_symbols" \
+            || { echo "FAIL: installed static archive is missing $sym" >&2; exit 1; }
+    done
+    if find "$PREFIX" -name 'libqt_core.a' -print -quit | grep -q .; then
+        echo "FAIL: installed tree contains the internal unmerged Rust archive" >&2
+        exit 1
+    fi
+fi
 for header in \
     QtCore/QString.h QtCore/QByteArray.h QtCore/QVariant.h QtCore/QObject.h \
     QtCore/QTRUST_EXPORT.h QtCore/QMetaType/QMetaType.h QtCore/QMetaType/qmt_registry.h \
@@ -112,11 +150,6 @@ for header in \
     [ -f "$PREFIX/include/$header" ] \
         || { echo "FAIL: missing installed header $header" >&2; exit 1; }
 done
-if [ -n "$(find "$PREFIX" -name '*.a' -print -quit)" ]; then
-    echo "FAIL: installed tree contains a static archive" >&2
-    find "$PREFIX" -name '*.a' >&2
-    exit 1
-fi
 if [ -n "$(find "$PREFIX" -name '*_test.cpp' -print -quit)" ]; then
     echo "FAIL: installed tree contains test sources" >&2
     exit 1
@@ -130,9 +163,15 @@ if grep -RIl --exclude='*.so*' -F "$DEV_SOURCE_DIR" "$PREFIX" >/dev/null; then
     exit 1
 fi
 
-echo "==> configuring independent consumer against installed QTRustCore package"
+echo "==> configuring independent consumer against installed QTRustCore package ($VARIANT)"
+if [ "$VARIANT" = "static" ]; then
+    CONSUMER_TARGET="QTRust::CoreStatic"
+else
+    CONSUMER_TARGET="QTRust::CoreShared"
+fi
 "$CMAKE" -S "$CONSUMER_SRC" -B "$CONSUMER_BUILD" \
     -DCMAKE_BUILD_TYPE=Release \
+    -DQTRustCore_TARGET="$CONSUMER_TARGET" \
     -DCMAKE_PREFIX_PATH="$PREFIX" \
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
     -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF \
@@ -163,12 +202,22 @@ fi
 targets_file=$(find "$PREFIX" -type f -path '*/cmake/QTRustCore/QTRustCoreTargets.cmake' -print -quit)
 [ -n "$targets_file" ] || { echo "FAIL: installed QTRustCoreTargets.cmake not found" >&2; exit 1; }
 if ! grep -q 'INTERFACE_COMPILE_FEATURES "cxx_std_20"' "$targets_file"; then
-    echo "FAIL: installed QTRust::Core target does not propagate cxx_std_20" >&2
+    echo "FAIL: installed QTRustCore targets do not propagate cxx_std_20" >&2
     exit 1
 fi
 if ! grep -q 'INTERFACE_INCLUDE_DIRECTORIES "\${_IMPORT_PREFIX}/include"' "$targets_file"; then
-    echo "FAIL: installed QTRust::Core target does not propagate relocatable include dir" >&2
+    echo "FAIL: installed QTRustCore targets do not propagate relocatable include dir" >&2
     exit 1
+fi
+if [ "$VARIANT" = "static" ]; then
+    if ! grep -q 'QTRUST_QT_CORE_STATIC' "$targets_file"; then
+        echo "FAIL: installed QTRust::CoreStatic does not define QTRUST_QT_CORE_STATIC" >&2
+        exit 1
+    fi
+    if ! grep -q 'Threads::Threads' "$targets_file"; then
+        echo "FAIL: installed QTRust::CoreStatic does not propagate Threads::Threads" >&2
+        exit 1
+    fi
 fi
 if grep -q 'libqt_core\.a' "$WORK_DIR/build.log" || grep -q 'libqt_core\.a' "$compile_db"; then
     echo "FAIL: consumer links the Rust static archive directly" >&2
@@ -184,10 +233,6 @@ for target in consumer_one consumer_two; do
     [ -x "$exe" ] || { echo "FAIL: missing consumer executable $target" >&2; exit 1; }
 
     dynamic=$(readelf -d "$exe" 2>/dev/null || true)
-    if ! grep -q 'libqtrust_qtcore\.so\.1' <<< "$dynamic"; then
-        echo "FAIL: $target does not have NEEDED libqtrust_qtcore.so.1" >&2
-        exit 1
-    fi
     if grep -Eq 'libQt[0-9]*Core|libqt_core\.so' <<< "$dynamic"; then
         echo "FAIL: $target links a system QtCore/libqt_core library" >&2
         exit 1
@@ -203,15 +248,39 @@ for target in consumer_one consumer_two; do
         printf '%s\n' "$ldd_out" >&2
         exit 1
     fi
-    if ! grep -q -F "$LIBDIR/libqtrust_qtcore.so.1" <<< "$ldd_out"; then
-        echo "FAIL: $target does not resolve installed libqtrust_qtcore.so.1" >&2
-        printf '%s\n' "$ldd_out" | grep qtrust >&2 || true
-        exit 1
-    fi
-    if nm "$exe" 2>/dev/null \
-        | awk '$2 ~ /^[TDBR]$/ && $3 ~ /^(qba_|qstr_|qdate_|qtime_|qdatetime_|qvar_|qmt_|qobject_)/ {bad=1} END {exit !bad}'; then
-        echo "FAIL: $target defines Rust FFI symbols locally" >&2
-        exit 1
+
+    if [ "$VARIANT" = "shared" ]; then
+        if ! grep -q 'libqtrust_qtcore\.so\.1' <<< "$dynamic"; then
+            echo "FAIL: $target does not have NEEDED libqtrust_qtcore.so.1" >&2
+            exit 1
+        fi
+        if ! grep -q -F "$LIBDIR/libqtrust_qtcore.so.1" <<< "$ldd_out"; then
+            echo "FAIL: $target does not resolve installed libqtrust_qtcore.so.1" >&2
+            printf '%s\n' "$ldd_out" | grep qtrust >&2 || true
+            exit 1
+        fi
+        if nm "$exe" 2>/dev/null \
+            | awk '$2 ~ /^[TDBR]$/ && $3 ~ /^(qba_|qstr_|qdate_|qtime_|qdatetime_|qvar_|qmt_|qobject_)/ {bad=1} END {exit !bad}'; then
+            echo "FAIL: $target defines Rust FFI symbols locally" >&2
+            exit 1
+        fi
+    else
+        if grep -q 'libqtrust_qtcore\.so' <<< "$dynamic"; then
+            echo "FAIL: $target links the shared distribution in static mode" >&2
+            exit 1
+        fi
+        defined_symbols=$(nm --defined-only "$exe" 2>/dev/null || true)
+        if ! grep -Eq '[[:space:]](qba_|qstr_|qdate_|qtime_|qdatetime_|qvar_|qmt_|qobject_)' \
+            <<< "$defined_symbols"; then
+            echo "FAIL: $target does not define any statically linked Rust FFI symbol" >&2
+            exit 1
+        fi
+        undefined_symbols=$(nm -u "$exe" 2>/dev/null || true)
+        if grep -Eq '[[:space:]](qba_|qstr_|qdate_|qtime_|qdatetime_|qvar_|qmt_|qobject_)' \
+            <<< "$undefined_symbols"; then
+            echo "FAIL: $target has unresolved QTRust FFI symbols" >&2
+            exit 1
+        fi
     fi
 done
 

@@ -1,5 +1,28 @@
 @PACKAGE_INIT@
 
+include(CMakeFindDependencyMacro)
+
+# QTRust::CoreStatic publishes Threads::Threads in its INTERFACE link list;
+# the shared target does not need it, but resolving it unconditionally keeps
+# one package config for both distribution formats.
+find_dependency(Threads)
+
 include("${CMAKE_CURRENT_LIST_DIR}/QTRustCoreTargets.cmake")
+
+# Backward-compatible generic target: existing consumers that used
+# QTRust::Core keep working.  Prefer the explicit QTRust::CoreShared /
+# QTRust::CoreStatic targets in new code; an executable must link only one of
+# them (linking both would create two QMetaType registries).
+if(NOT TARGET QTRust::Core)
+    if(TARGET QTRust::CoreShared)
+        add_library(QTRust::Core INTERFACE IMPORTED)
+        set_target_properties(QTRust::Core PROPERTIES
+            INTERFACE_LINK_LIBRARIES QTRust::CoreShared)
+    elseif(TARGET QTRust::CoreStatic)
+        add_library(QTRust::Core INTERFACE IMPORTED)
+        set_target_properties(QTRust::Core PROPERTIES
+            INTERFACE_LINK_LIBRARIES QTRust::CoreStatic)
+    endif()
+endif()
 
 check_required_components(QTRustCore)

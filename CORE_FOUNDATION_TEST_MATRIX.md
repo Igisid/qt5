@@ -30,9 +30,11 @@ Default commands: `cmake -S rust-qt -B build/rust-qt -DCMAKE_BUILD_TYPE=Release`
 `cmake --build build/rust-qt --parallel`,
 `ctest --test-dir build/rust-qt --output-on-failure`.
 
-All test executables link the single shared library `libqtrust_qtcore.so.1`
-exported as `QTRust::Core`; the Rust static archive is embedded privately in
-that DSO and is never linked directly by an executable.
+The un-suffixed test executables link the shared library `libqtrust_qtcore.so.1`
+exported as `QTRust::CoreShared`; the `*_static` variants link the single
+merged `libqtrust_qtcore.a` exported as `QTRust::CoreStatic`. Both formats
+embed the same Cargo `libqt_core.a`; the Cargo archive is never linked directly
+by an executable.
 
 | Test | Build | CTest status | Result |
 |---|---|---|---|
@@ -46,22 +48,29 @@ that DSO and is never linked directly by an executable.
 | `qobject_test` | PASS | Passed | 8 lifecycle cases pass; assertions active (`#undef NDEBUG`); constructor registers via `qobject_register` and destruction cascades children |
 | `link_dependency_check` | n/a | Passed | Every normal executable has `NEEDED libqtrust_qtcore.so.1`, dynamic public references, no local FFI definitions, no QtCore dependency |
 | `dynamic_library_elf_check` | n/a | Passed | ELF DYN, SONAME `libqtrust_qtcore.so.1`, RUNPATH `$ORIGIN`, 230 exports, no internal leaks, version node, `ldd -r` clean |
-| `installed_consumer_check` | n/a | Passed (non-sanitized builds) | Staged install consumed via installed package; two executables run 3x each without `LD_LIBRARY_PATH` |
+| `qbytearray_test_static` ... `runtime_state_test_static` (8 tests) | PASS | Passed | Same sources and results as the shared variants, linked against the merged static archive |
+| `static_link_dependency_check` | n/a | Passed | Merged archive contains Rust runtime; static executables have no shared QtCore/qtrust dependency, no unresolved FFI/Rust symbols |
+| `installed_consumer_check` | n/a | Passed (non-sanitized builds) | Staged install consumed via installed package and `QTRust::CoreShared`; two executables run 3x each without `LD_LIBRARY_PATH` |
+| `installed_static_consumer_check` | n/a | Passed (non-sanitized builds) | Same consumer sources through `QTRust::CoreStatic`; all FFI symbols local, no shared distribution linked |
+| `core_reference_shared_run` / `core_reference_static_run` / `core_reference_parity_check` | PASS | Passed | 164 PASS / 0 FAIL / 4 explained SKIP in each mode; normalized outputs identical |
 
-CTest totals in the standard Release configuration: **11 registered, 11 passed,
+CTest totals in the standard Release configuration: **24 registered, 24 passed,
 0 skipped, 0 failed**.
 
 ### Build-configuration matrix
 
 | Configuration | Result |
 |---|---|
-| Release, GCC 16, CMake 4.2 | 11 passed, 0 skipped, 0 failed |
-| Debug, GCC 16, CMake 4.2 | 11 passed, 0 skipped, 0 failed |
-| Forced whole-archive fallback (`QTRUST_FORCE_WHOLE_ARCHIVE_FALLBACK=ON`) | 11 passed, 0 skipped, 0 failed |
-| CMake 3.16.8 fallback | 11 passed, 0 skipped, 0 failed |
-| GNU BFD + linker map | 11 passed, 0 skipped, 0 failed; map 2,479 `libqt_core.a(` entries, 0 `libqt_core.so` |
-| Differential against system Qt 6.12.1 | 12 passed, 0 skipped, 0 failed (12 tests) |
-| Clang 23 ASan / UBSan / TSan | 10 passed, 0 skipped, 0 failed each (10 tests) |
+| Release, GCC 16, CMake 4.2 (both formats) | 24 passed, 0 skipped, 0 failed |
+| Debug, GCC 16, CMake 4.2 (both formats) | 24 passed, 0 skipped, 0 failed |
+| Shared only (`QTRUST_BUILD_STATIC=OFF`) | 12 passed, 0 skipped, 0 failed |
+| Static only (`QTRUST_BUILD_SHARED=OFF`) | 11 passed, 0 skipped, 0 failed |
+| Rust-only incremental rebuild | archive re-merged; 24 passed after rebuild |
+| Forced whole-archive fallback (`QTRUST_FORCE_WHOLE_ARCHIVE_FALLBACK=ON`) | Historical (pre-dual-format) 11 passed; not re-run in this task |
+| CMake 3.16.8 fallback | Historical (pre-dual-format) 11 passed; not re-run in this task |
+| GNU BFD + linker map | Historical 11 passed with 2,479 `libqt_core.a(` map entries; this host's active linker does not generate a map |
+| Differential against system Qt 6.12.1 | `differential_core_values` passed in this task; separate reference executable, never co-loaded with the Rust DSO |
+| Clang 23 ASan / UBSan / TSan | Historical (pre-dual-format) 10 passed each; not re-run in this task |
 
 ### `qstring_test` details and skips
 
@@ -129,11 +138,19 @@ constructions/destructions, and stable custom registry count afterwards.
 
 `installed_consumer_check` stages `cmake --install`, configures a separate
 consumer using only the installed `QTRustCore` package (`find_package(... CONFIG
-REQUIRED)`, `target_link_libraries(... PRIVATE QTRust::Core)`), verifies no
-`.a`/test sources/development paths are installed, checks the exported C++20
-feature and relocatable include directory, and runs two multi-TU executables
-three times each without `LD_LIBRARY_PATH`. Each run reports custom type ID
-`65536` and passes all registry/QVariant/QString/QObject checks.
+REQUIRED)`, `target_link_libraries(... PRIVATE QTRust::CoreShared)`), verifies
+no internal `libqt_core.a`/test sources/development paths are installed,
+checks the exported C++20 feature and relocatable include directory, and runs
+two multi-TU executables three times each without `LD_LIBRARY_PATH`. Each run
+reports custom type ID `65536` and passes all registry/QVariant/QString/QObject
+checks.
+
+`installed_static_consumer_check` repeats the same staged install with the
+consumer linked to `QTRust::CoreStatic`. It additionally verifies that the
+installed merged archive contains the Rust runtime, that the exported static
+target defines `QTRUST_QT_CORE_STATIC` and propagates `Threads::Threads`, and
+that the executables define all FFI symbols locally with no unresolved QTRust
+or Rust symbol and no shared qtrust/QtCore dependency.
 
 ## Optional differential testing
 
@@ -192,6 +209,9 @@ real reference comparison, not a skipped reference run.
 - Full original Qt test suite (not built/run; system Qt 6.12.1 used only for the
   61-line differential probe).
 - Named time zones / DST QDateTime behavior.
+- `QObject::objectName()` (not implemented) and handle-backed
+  `QString::toUtf8()` (FFI defect) are reported as explained SKIPs in the
+  reference application.
 - Rust-instrumented sanitizer runs; Windows/macOS/MSVC builds.
 - Installed consumer check in sanitizer builds (intentionally omitted because a
   production package must not propagate sanitizer link flags).

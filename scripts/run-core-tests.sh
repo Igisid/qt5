@@ -127,7 +127,7 @@ if [ -n "$COMPONENT" ]; then
         qbytearray|qstring|qdatetime|qobject|qvariant|qmetatype|core_integration|runtime_state)
             COMPONENT="${COMPONENT}_test"
             ;;
-        *_test|link_dependency_check|dynamic_library_elf_check|installed_consumer_check|differential_core_values)
+        *_test|link_dependency_check|static_link_dependency_check|dynamic_library_elf_check|installed_consumer_check|installed_static_consumer_check|core_reference_shared_run|core_reference_static_run|core_reference_parity_check|differential_core_values)
             ;;
         *)
             echo "Unknown component '$COMPONENT'" >&2
@@ -208,10 +208,13 @@ run_valgrind() {
     fi
 
     local tests=(qbytearray_test qstring_test qvariant_test qdatetime_test
-                 qmetatype_test qobject_test core_integration_test runtime_state_test)
+                 qmetatype_test qobject_test core_integration_test runtime_state_test
+                 qbytearray_test_static qstring_test_static qvariant_test_static
+                 qdatetime_test_static qmetatype_test_static qobject_test_static
+                 core_integration_test_static runtime_state_test_static)
     if [ -n "$COMPONENT" ]; then
         case "$COMPONENT" in
-            link_dependency_check|dynamic_library_elf_check|installed_consumer_check|differential_core_values)
+            link_dependency_check|static_link_dependency_check|dynamic_library_elf_check|installed_consumer_check|installed_static_consumer_check|core_reference_shared_run|core_reference_static_run|core_reference_parity_check|differential_core_values)
                 echo "==> valgrind: nothing to run for $COMPONENT"
                 return 0
                 ;;

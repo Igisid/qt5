@@ -1,10 +1,14 @@
 # Core Test Infrastructure
 
 This document describes the reproducible Cargo/CMake/CTest workflow for the
-Rust Qt Core foundation subset. It covers the shared-library build,
-`QTRust::Core` installed package, link/ELF verification, installed consumer
-check, sanitizers, Valgrind, and optional differential testing. Detailed
+Rust Qt Core foundation subset. It covers both distribution formats
+(`QTRust::CoreShared` and `QTRust::CoreStatic`), their link/ELF verification,
+both installed consumer checks, the permanent reference application in two
+modes, sanitizers, Valgrind, and optional differential testing. Detailed
 architecture/build/symbol documentation is in:
+
+- [`CORE_DISTRIBUTION.md`](CORE_DISTRIBUTION.md)
+- [`CORE_REFERENCE_APPLICATION.md`](CORE_REFERENCE_APPLICATION.md)
 
 - [`DYNAMIC_LIBRARY_ARCHITECTURE.md`](DYNAMIC_LIBRARY_ARCHITECTURE.md)
 - [`DYNAMIC_LIBRARY_BUILDING.md`](DYNAMIC_LIBRARY_BUILDING.md)
@@ -36,11 +40,20 @@ documented functional limitations of the foundation subset.
 ## Layout and CMake targets
 
 `rust-qt/CMakeLists.txt` builds all Rust crates through a custom Cargo target
-(`QtRustLibs`), then builds the single shared library
-`libqtrust_qtcore.so.1.0.0` containing the C++ compatibility wrappers and the
-privately embedded Rust `qt-core` runtime. The Rust static archive
-`rust-qt/target/{release,debug}/libqt_core.a` is an implementation input, not a
-consumer link dependency. CMake exports the imported target `QTRust::Core`.
+(`QtRustLibs`). The single Cargo staticlib
+`rust-qt/target/{release,debug}/libqt_core.a` is an implementation input for
+**both** distributions:
+
+- `QTRust::CoreShared` (`libqtrust_qtcore.so.1.0.0`) contains the C++
+  compatibility wrappers plus the Rust runtime embedded with whole-archive
+  semantics.
+- `QTRust::CoreStatic` (`libqtrust_qtcore.a`) is a single merged archive: the
+  C++ objects are archived and the Rust staticlib is appended with `ar -M
+  ADDLIB`. Consumers never see `libqt_core.a`.
+
+`QTRust::Core` is retained as a compatibility forwarding target. Both formats
+are enabled by default (`QTRUST_BUILD_SHARED` / `QTRUST_BUILD_STATIC`) and can
+be disabled independently; at least one must remain enabled.
 
 | CMake/CTest target | Source | Purpose |
 |---|---|---|
@@ -54,13 +67,18 @@ consumer link dependency. CMake exports the imported target `QTRust::Core`.
 | `runtime_state_test` | `tests/cpp/runtime_state_test.cpp` + `runtime_state_peer.cpp` | Shared registry/runtime state across two translation units |
 | `link_dependency_check` (CTest only) | `tests/verify_link_dependencies.sh` | Verifies every test executable has `NEEDED libqtrust_qtcore.so.1`, references public symbols dynamically, and has no QtCore/static-runtime dependency |
 | `dynamic_library_elf_check` (CTest only) | `tests/verify_dynamic_library.sh` | ELF type/SONAME/RUNPATH, export allow-list, undefined symbols, dependencies, version node, optional linker map |
-| `installed_consumer_check` (CTest only, non-sanitized) | `tests/verify_installed_consumer.sh` | Stages an install, builds an independent out-of-source consumer against `QTRust::Core`, and runs two executables repeatedly |
+| `*_static` variants of all eight component tests | same `tests/cpp/*.cpp` sources | Identical functional checks linked against the merged static archive (separate process per test) |
+| `static_link_dependency_check` (CTest only) | `tests/verify_static_dependencies.sh` | Verifies the merged archive contains the Rust runtime, static executables have no shared QtCore/qtrust dependency, no FFI symbol is unresolved, and RUNPATHs are relocatable |
+| `installed_consumer_check` (CTest only, non-sanitized) | `tests/verify_installed_consumer.sh --variant shared` | Stages an install, builds an independent consumer against `QTRust::CoreShared`, runs two executables repeatedly without `LD_LIBRARY_PATH` |
+| `installed_static_consumer_check` (CTest only, non-sanitized) | `tests/verify_installed_consumer.sh --variant static` | Same consumer sources against `QTRust::CoreStatic`; verifies all FFI symbols are defined locally and no shared distribution is linked |
+| `core_reference_shared_run` / `core_reference_static_run` / `core_reference_parity_check` | `examples/core-reference/` | Runs the permanent reference application in both modes and diffs normalized output |
 | `core_value_diff_rust` / `core_value_diff_reference` (optional) | `tests/differential/core_value_diff.cpp` | Differential probe binaries built only with `QTRUST_ENABLE_DIFFERENTIAL=ON` |
 | `differential_core_values` (optional CTest) | `tests/differential/run_differential_test.sh` | Compares normalized output of the Rust and reference-Qt executables |
 
-All normal test executables link `qtrust_qtcore` dynamically. The Rust archive
-is embedded only inside the DSO using whole-archive semantics; no test or
-consumer target receives the archive path. CTest tests are separate processes.
+The un-suffixed test executables link `qtrust_qtcore` dynamically; the
+`*_static` variants link `qtrust_qtcore_static` only. No test target receives
+the Cargo archive path, and no executable links both distributions. CTest
+tests are separate processes.
 Keep them separate: `qvariant_test` checks that
 `QMetaType(QMetaType::QString)` is an inactive placeholder, while
 `qstring_test` and `core_integration_test` register `QString` in the QMetaType
@@ -304,6 +322,33 @@ Expected test executable dependencies are `libqtrust_qtcore.so.1`,
 The optional `core_value_diff_reference` binary intentionally links the
 external `Qt6::Core` target; `core_value_diff_rust` links
 `libqtrust_qtcore.so.1` and must not link QtCore.
+
+### Static distribution checks
+
+`static_link_dependency_check` runs `tests/verify_static_dependencies.sh` over
+`libqtrust_qtcore.a` and all eight `*_static` executables. It verifies the
+merged archive is a real `ar` archive containing the Rust runtime symbols, the
+executables define the FFI symbols locally, no `libqtrust_qtcore.so`, system
+QtCore or `libqt_core.so` is needed, no QTRust/Rust internal symbol remains
+undefined, and RUNPATHs stay relocatable.
+
+```bash
+nm -g --defined-only build/rust-qt/lib/libqtrust_qtcore.a \
+    | grep -E 'qmt_init_registry|qba_new|qobject_register'
+ctest --test-dir build/rust-qt -R 'static' --output-on-failure
+```
+
+`installed_static_consumer_check` repeats the installed-consumer test with
+`--variant static`; the consumer links `QTRust::CoreStatic` and must resolve
+all Rust/native dependencies from the staged package alone.
+
+### Reference application in both modes
+
+`core_reference_shared_run`, `core_reference_static_run` and
+`core_reference_parity_check` execute the same `examples/core-reference`
+sources against each target and diff normalized output. Current result in both
+Debug and Release: 164 PASS, 0 FAIL, 4 explained SKIP per mode, identical
+output. See `CORE_REFERENCE_APPLICATION.md`.
 
 ## Shared-library ELF verification
 
