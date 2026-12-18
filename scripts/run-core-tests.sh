@@ -132,10 +132,10 @@ fi
 
 if [ -n "$COMPONENT" ]; then
     case "$COMPONENT" in
-        qbytearray|qstring|qdatetime|qobject|qvariant|qmetatype|core_integration)
+        qbytearray|qstring|qdatetime|qobject|qvariant|qmetatype|core_integration|runtime_state)
             COMPONENT="${COMPONENT}_test"
             ;;
-        *_test|link_dependency_check|differential_core_values)
+        *_test|link_dependency_check|dynamic_library_elf_check|installed_consumer_check|differential_core_values)
             ;;
         *)
             echo "Unknown component '$COMPONENT'" >&2
@@ -221,14 +221,14 @@ run_valgrind() {
     fi
 
     local tests=(qbytearray_test qstring_test qvariant_test qdatetime_test
-                 qmetatype_test core_integration_test)
+                 qmetatype_test core_integration_test runtime_state_test)
     if [ -n "$COMPONENT" ]; then
         case "$COMPONENT" in
             qobject_test)
                 echo "==> valgrind: qobject_test SKIPPED (known limitation: parent-child cascade assertion fails before leak check)"
                 return 0
                 ;;
-            link_dependency_check|differential_core_values)
+            link_dependency_check|dynamic_library_elf_check|installed_consumer_check|differential_core_values)
                 echo "==> valgrind: nothing to run for $COMPONENT"
                 return 0
                 ;;

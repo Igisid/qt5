@@ -29,37 +29,38 @@
 
 #include <cstddef>
 #include <cstring>
+#include <QtCore/QTRUST_EXPORT.h>
 #include <string>
 #include <utility>
 
-// C FFI declarations (defined in Rust staticlib)
+// C FFI declarations (defined in Rust Qt Core library)
 extern "C" {
     // Creation / destruction
-    void* qba_new();
-    void* qba_new_from_cstr(const char*);
-    void* qba_new_from_ptr(const unsigned char*, size_t);
-    void* qba_clone(void*);
-    void qba_destroy(void*);
+    QTRUST_EXPORT void* qba_new();
+    QTRUST_EXPORT void* qba_new_from_cstr(const char*);
+    QTRUST_EXPORT void* qba_new_from_ptr(const unsigned char*, size_t);
+    QTRUST_EXPORT void* qba_clone(void*);
+    QTRUST_EXPORT void qba_destroy(void*);
 
     // Accessors
-    std::ptrdiff_t qba_size(void*);
-    int qba_is_empty(void*);
-    int qba_is_null(void*);
-    const char* qba_const_data(void*);
-    unsigned char* qba_data(void*);
+    QTRUST_EXPORT std::ptrdiff_t qba_size(void*);
+    QTRUST_EXPORT int qba_is_empty(void*);
+    QTRUST_EXPORT int qba_is_null(void*);
+    QTRUST_EXPORT const char* qba_const_data(void*);
+    QTRUST_EXPORT unsigned char* qba_data(void*);
 
     // Mutators
-    void qba_append_byte(void*, unsigned char);
-    void qba_append(void*, const unsigned char*, size_t);
-    void qba_clear(void*);
-    void qba_resize(void*, std::ptrdiff_t, unsigned char);
+    QTRUST_EXPORT void qba_append_byte(void*, unsigned char);
+    QTRUST_EXPORT void qba_append(void*, const unsigned char*, size_t);
+    QTRUST_EXPORT void qba_clear(void*);
+    QTRUST_EXPORT void qba_resize(void*, std::ptrdiff_t, unsigned char);
 
     // Comparison
-    int qba_equal(void*, void*);
+    QTRUST_EXPORT int qba_equal(void*, void*);
 
     // Capacity
-    size_t qba_capacity(void*);
-    void qba_reserve(void*, size_t);
+    QTRUST_EXPORT size_t qba_capacity(void*);
+    QTRUST_EXPORT void qba_reserve(void*, size_t);
 }
 
 // Type alias matching Qt's qsizetype
@@ -77,7 +78,7 @@ using qsizetype = std::ptrdiff_t;
  *
  * @note This is a partial implementation. See API_COVERAGE.md for details.
  */
-class QByteArray {
+class QTRUST_EXPORT QByteArray {
 public:
     using iterator = char*;
     using const_iterator = const char*;

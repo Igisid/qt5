@@ -1,5 +1,13 @@
 # Foundation Architecture — Qt Rust Reimplementation
 
+> **Historical note:** This document describes the original static-library
+> workspace layout. The current consumer artifact is the shared library
+> `libqtrust_qtcore.so.1.0.0` embedding the Rust static archive privately, with
+> CMake package target `QTRust::Core`. See
+> [`DYNAMIC_LIBRARY_ARCHITECTURE.md`](../../DYNAMIC_LIBRARY_ARCHITECTURE.md),
+> [`DYNAMIC_LIBRARY_BUILDING.md`](../../DYNAMIC_LIBRARY_BUILDING.md), and
+> [`DYNAMIC_LIBRARY_SYMBOLS.md`](../../DYNAMIC_LIBRARY_SYMBOLS.md).
+
 ## 1. Workspace Structure
 
 ```

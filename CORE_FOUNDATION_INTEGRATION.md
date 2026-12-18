@@ -47,7 +47,43 @@ Notes:
   `CORE_TEST_EXECUTION_REPORT.md`; updated matrix is in
   `CORE_FOUNDATION_TEST_MATRIX.md`.
 - Production implementation files and public FFI contracts were not modified
-  during the test-infrastructure pass.
+  during the original test-infrastructure pass. The later dynamic-library
+  conversion added export annotations to public headers, a hidden
+  `qobject_cpp_new` allocation hook for `QObject` constructors, and shared
+  library/package/verification changes without changing public FFI signatures
+  or functional behavior.
+
+## Dynamic shared-library conversion (follow-up)
+
+- Task baseline: `5023987576001f704097912c0d393fab10e40ab7`
+  (`test(qt-core): add reproducible CMake/CTest infrastructure`);
+  worktree `/tmp/opencode/dynamic-work`, branch
+  `integrate/dynamic-lib-architecture`.
+- Converted `qtrust_qtcore` from a static library into the single consumer
+  shared library `libqtrust_qtcore.so.1.0.0` (SONAME
+  `libqtrust_qtcore.so.1`) that privately whole-archive-embeds the Rust
+  `libqt_core.a` runtime. Consumers link only `QTRust::Core`; no executable
+  links the Rust static archive.
+- Added explicit `QTRUST_EXPORT` visibility annotations across the public C++
+  and FFI headers and an ELF version script exporting public FFI prefixes and
+  public `QMetaType`/`QVariant`/`QObject`/`QObjectData` wrappers while hiding
+  internal Rust/C++ symbols.
+- Added relocatable RUNPATH handling, path-prefix remapping for Rust
+  toolchain/Cargo source strings, CMake 3.16 whole-archive fallback, Debug/
+  Release Cargo profiles, install/export package rules (`QTRustCoreConfig.cmake`
+  -> `QTRust::Core`), and Clang shared sanitizer runtime staging.
+- Added `runtime_state_test`, `dynamic_library_elf_check`,
+  `installed_consumer_check`, updated link verification, and required
+  documentation:
+  - [`DYNAMIC_LIBRARY_ARCHITECTURE.md`](DYNAMIC_LIBRARY_ARCHITECTURE.md)
+  - [`DYNAMIC_LIBRARY_BUILDING.md`](DYNAMIC_LIBRARY_BUILDING.md)
+  - [`DYNAMIC_LIBRARY_SYMBOLS.md`](DYNAMIC_LIBRARY_SYMBOLS.md)
+- Latest validation (Release): 11 CTest tests registered, 10 passed, 1 known
+  skip (`qobject_test`), 0 failed; Debug, forced fallback, CMake 3.16.8, GNU
+  BFD linker-map, Clang ASan/UBSan/TSan, Valgrind, installed consumer, and
+  differential Qt 6.12.1 runs are detailed in
+  `CORE_TEST_EXECUTION_REPORT.md`. The three required docs are the detailed
+  architecture/build/symbol evidence.
 
 ## Remaining blockers / limitations
 

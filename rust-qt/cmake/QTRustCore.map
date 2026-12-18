@@ -1,0 +1,43 @@
+/* Linker version script for the QTRust Qt Core shared library (ELF).
+ *
+ * Public C++ out-of-line wrapper symbols and the C ABI functions used by
+ * inline headers/templates are exported with the QTRUST_QT_CORE_1.0 symbol
+ * version.  Everything else (Rust runtime internals, compiler builtins,
+ * template instantiations emitted by the C++ wrapper objects and the internal
+ * Rust/C++ allocation callback) stays local to libqtrust_qtcore.
+ *
+ * Mangled-symbol patterns are used so the policy is independent of linker
+ * C++ demangling.  The matching public headers annotate the same API with
+ * QTRUST_EXPORT (default visibility under -fvisibility=hidden).
+ */
+QTRUST_QT_CORE_1.0 {
+    global:
+        /* C ABI exported for the inline C++ wrappers/templates. */
+        qba_*;
+        qstr_*;
+        qdate_*;
+        qtime_*;
+        qdatetime_*;
+        qvar_*;
+        qmt_*;
+        qobject_*;
+
+        /* Out-of-line public C++ compatibility wrappers. */
+        _ZN7QObject*;
+        _ZNK7QObject*;
+        _ZTV7QObject;
+        _ZTI7QObject;
+        _ZTS7QObject;
+        _ZN11QObjectData*;
+        _ZNK11QObjectData*;
+        _ZTV11QObjectData;
+        _ZTI11QObjectData;
+        _ZTS11QObjectData;
+        _ZN9QMetaType*;
+        _ZNK9QMetaType*;
+        _ZN8QVariant*;
+        _ZNK8QVariant*;
+
+    local:
+        *;
+};
