@@ -45,6 +45,23 @@ impl RegistryInner {
         }
     }
     pub(crate) fn insert(&mut self, cpp_ptr: usize, thread_id: u64) -> ObjectId {
+        // Remove any existing entry with the same cpp_ptr (e.g., from previous test)
+        let existing: Option<ObjectId> = self
+            .objects
+            .iter()
+            .find(|(_, s)| s.cpp_ptr == cpp_ptr)
+            .map(|(&id, _)| id);
+        if let Some(eid) = existing {
+            // Clean up parent-child relationship for the old entry
+            if let Some(old_state) = self.objects.get(&eid) {
+                if let Some(parent_id) = old_state.parent_id {
+                    if let Some(parent_state) = self.objects.get_mut(&parent_id) {
+                        parent_state.children.retain(|&cid| cid != eid);
+                    }
+                }
+            }
+            self.objects.remove(&eid);
+        }
         let id = self.next_id;
         self.next_id += 1;
         self.objects
@@ -107,7 +124,13 @@ impl RegistryInner {
             if self.objects.get(&pid).is_none() {
                 return Err(QFfiStatus::QObjectInvalidParent);
             }
-            if self.is_ancestor(pid, cid) {
+            if self.is_true_ancestor(pid, cid) {
+                return Err(QFfiStatus::QObjectCycleDetected);
+            }
+            // Also check if the new parent is a descendant of the child.
+            // This catches the case where the child is at the root (no parent)
+            // but the new parent is already its descendant.
+            if self.is_descendant_of(pid, cid) {
                 return Err(QFfiStatus::QObjectCycleDetected);
             }
         }
@@ -125,21 +148,51 @@ impl RegistryInner {
         }
         Ok(())
     }
-    fn is_ancestor(&self, c: ObjectId, n: ObjectId) -> bool {
-        let mut cur = n;
-        loop {
-            match self.objects.get(&cur) {
-                None => return false,
-                Some(s) => match s.parent_id {
-                    None => return false,
-                    Some(pid) if pid == c => return true,
-                    Some(pid) => cur = pid,
-                },
+    /// Check whether `c` is a true ancestor of `n` (deeper than direct parent).
+    fn is_true_ancestor(&self, c: ObjectId, n: ObjectId) -> bool {
+        let direct_parent = match self.objects.get(&n) {
+            Some(s) => s.parent_id,
+            None => return false,
+        };
+        let mut cur = match direct_parent {
+            None => return false,
+            Some(pid) => self.objects.get(&pid).and_then(|s| s.parent_id),
+        };
+        while let Some(pid) = cur {
+            if pid == c {
+                return true;
             }
+            cur = self.objects.get(&pid).and_then(|s| s.parent_id);
         }
+        false
+    }
+
+    /// Check whether `n` is an ancestor of `c`.
+    /// Used to detect cycles when setting n as parent of c (where c has no parent).
+    fn is_descendant_of(&self, n: ObjectId, c: ObjectId) -> bool {
+        // Walk up from n's parent to see if we reach c
+        let mut cur = match self.objects.get(&n) {
+            Some(s) => s.parent_id,
+            None => return false,
+        };
+        while let Some(pid) = cur {
+            if pid == c {
+                return true;
+            }
+            cur = self.objects.get(&pid).and_then(|s| s.parent_id);
+        }
+        false
     }
     pub(crate) fn child_ptr(&self, cid: ObjectId) -> usize {
         self.objects.get(&cid).map(|s| s.cpp_ptr).unwrap_or(0)
+    }
+    /// Get the parent pointer of a child by id.
+    pub(crate) fn get_child_parent(&self, cid: ObjectId) -> usize {
+        self.objects
+            .get(&cid)
+            .and_then(|s| s.parent_id)
+            .map(|pid| self.child_ptr(pid))
+            .unwrap_or(0)
     }
     pub(crate) fn is_valid(&self, id: ObjectId) -> bool {
         self.objects.contains_key(&id)

@@ -1,154 +1,118 @@
 #include "QtCore/QObject.h"
-
-#include <qt-ffi/QFfiStatus.h>
+#include <cstdint>
+#include <new>
 
 // ---------------------------------------------------------------------------
-// QObject implementation
+// C++ QObject implementation
 // ---------------------------------------------------------------------------
 
 /**
- * Construct a QObject with an optional parent.
- *
- * This constructor:
- * 1. Allocates QObjectData on the heap.
- * 2. Sets d_ptr->q_ptr to `this`.
- * 3. Calls setParentInternal(parent) to register with Rust.
+ * Thread-local flag to prevent double-registration.
+ * Used when a derived class constructor calls the QObject base constructor
+ * which already registers the object.
  */
-QObject::QObject(QObject *parent)
-    : d_ptr(new QObjectData())
-{
-    d_ptr->q_ptr = this;
-    setParentInternal(parent);
+static thread_local bool g_registration_guard = false;
+
+/**
+ * Register this QObject in the Rust registry.
+ *
+ * The flow for `new TestObject(parent)` is:
+ * 1. `TestObject(parent)` calls `QObject(parent)`
+ * 2. `QObject(parent)` sets `d_ptr`, then calls `qobject_register()`
+ * 3. `qobject_register()` inserts `this` into Rust registry
+ * 4. If `parent != nullptr`, it looks up the parent in Rust and sets the relationship
+ *
+ * For the parent object (already created), it was registered in step 1 of
+ * the parent's own construction, so `find_by_ptr(parent)` succeeds.
+ */
+static void qobject_register_impl(QObject *obj, QObject *parent) {
+    if (g_registration_guard) return;
+    g_registration_guard = true;
+
+    qobject_register(
+        reinterpret_cast<std::uintptr_t>(obj),
+        reinterpret_cast<std::uintptr_t>(parent));
+
+    g_registration_guard = false;
 }
 
-/**
- * Protected constructor for derived classes.
- *
- * @param dd  Reference to a pre-allocated QObjectData.
- * @param parent  Parent QObject, or nullptr.
- *
- * @note This constructor is for internal / advanced use only.
- *       Derived classes should use the public constructor path.
- */
+QObject::QObject(QObject *parent)
+    : d_ptr(nullptr)
+{
+    // Allocate and initialize QObjectData.
+    d_ptr = new QObjectData();
+    d_ptr->q_ptr = this;
+    d_ptr->parent = parent;
+
+    // Register in Rust AFTER the object is fully constructed.
+    // This ensures the Rust registry has an entry for `this` before
+    // any child tries to look it up.
+    qobject_register_impl(this, parent);
+}
+
 QObject::QObject(QObjectData &dd, QObject *parent)
     : d_ptr(&dd)
 {
     d_ptr->q_ptr = this;
     if (parent) {
-        setParentInternal(parent);
+        d_ptr->parent = parent;
+        // Register derived object in Rust.
+        qobject_register_impl(this, parent);
     }
 }
 
-/**
- * Virtual destructor.
- *
- * Destruction protocol (orchestrated by the C++ destructor):
- *
- * 1. Notify Rust that destruction is starting:
- *    `qobject_begin_destroy(this)` — marks the object as destructing
- *    in the Rust registry and returns the number of children.
- *
- * 2. Iterate through children:
- *    For each child, call `qobject_take_next_child(this)` to get the
- *    child's C++ pointer, then `delete` it.  The child's destructor
- *    will call `qobject_unregister_child(child_ptr)` to remove itself
- *    from the Rust registry.
- *
- * 3. After all children are deleted, the destructor returns.
- *    The object's memory is deallocated naturally by the C++ runtime.
- *
- * 4. `qobject_unregister_child(this)` is called at the very end to
- *    clean up the Rust registry entry.
- */
 QObject::~QObject()
 {
     if (!d_ptr)
         return;
 
-    // Step 1: Mark as destructing and get child count.
-    int child_count = qobject_begin_destroy(this);
+    // Step 1: Notify Rust and get child count.
+    int child_count = qobject_begin_destroy(
+        reinterpret_cast<std::uintptr_t>(this));
 
-    // Step 2: Delete all remaining children.
-    while (child_count > 0) {
-        void *child_ptr = qobject_take_next_child(this);
-        if (!child_ptr)
+    // Step 2: Delete all children recursively.
+    // Each child's destructor will call qobject_unregister_child.
+    for (int i = 0; i < child_count; ++i) {
+        std::uintptr_t raw = qobject_take_next_child(
+            reinterpret_cast<std::uintptr_t>(this));
+        if (raw == 0)
             break;
-        // Delete the child. This invokes QObject::~QObject(), which
-        // recursively deletes the child's children and unregisters.
-        delete static_cast<QObject *>(child_ptr);
-        --child_count;
+        delete reinterpret_cast<QObject *>(raw);
     }
 
     // Step 3: Unregister self from Rust.
-    // At this point, all children have been deleted and removed from
-    // their parents' lists in the Rust registry.
-    qobject_unregister_child(this);
+    qobject_unregister_child(
+        reinterpret_cast<std::uintptr_t>(this));
 
     // Step 4: Destroy QObjectData.
     delete d_ptr;
     d_ptr = nullptr;
 }
 
-/**
- * Get the parent QObject.
- */
 QObject *QObject::parent() const noexcept
 {
     return d_ptr ? d_ptr->parent : nullptr;
 }
 
-/**
- * Set the parent QObject.
- *
- * Updates both the C++ side (d_ptr->parent) and the Rust registry.
- */
 int QObject::setParent(QObject *parent)
 {
-    if (!d_ptr)
-        return static_cast<int>(QFfiStatus::QObjectInvalidHandle);
-
-    // Prevent self-parenting (early C++ check).
-    if (parent == this)
-        return static_cast<int>(QFfiStatus::QObjectCycleDetected);
-
-    // Update C++ side.
+    if (!d_ptr) return 1;
+    if (parent == this) return 3; // QObjectCycleDetected
     d_ptr->parent = parent;
-
-    // Update Rust registry.
-    return qobject_set_parent(this, parent);
+    return qobject_set_parent(
+        reinterpret_cast<std::uintptr_t>(this),
+        reinterpret_cast<std::uintptr_t>(parent));
 }
 
-/**
- * Internal setParent used by the constructor.
- *
- * This is called during construction.  At this point the Rust registry
- * does NOT yet have this object (qobject_new registers it after
- * the constructor returns).  We only update the C++ side here.
- */
 void QObject::setParentInternal(QObject *parent)
 {
-    if (!parent)
-        return;
-
-    // Prevent self-parenting (defensive check).
-    if (parent == this)
-        return;
-
-    // Set parent on C++ side only.
-    // The Rust registry relationship is set up by qobject_new
-    // AFTER the constructor returns.
+    if (!parent || parent == this) return;
     d_ptr->parent = parent;
 }
 
-/**
- * Get the number of children (C++ side).
- *
- * @return Number of child QObject pointers.
- */
 int QObject::childrenCount() const
 {
-    if (!d_ptr)
-        return 0;
-    // Delegate to Rust registry for accurate count.
-    return qobject_child_count(const_cast<QObject *>(this));
+    if (!d_ptr) return 0;
+    return qobject_child_count(
+        reinterpret_cast<std::uintptr_t>(const_cast<QObject *>(this)));
 }
