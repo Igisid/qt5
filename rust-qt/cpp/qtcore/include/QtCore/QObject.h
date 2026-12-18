@@ -20,61 +20,57 @@ struct QObjectData;
 class QObject;
 
 // ---------------------------------------------------------------------------
-// FFI function declarations — provided by qt-object staticlib
+// C ABI — Rust QObject registry interface
 // ---------------------------------------------------------------------------
 
 extern "C" {
 
 /**
- * Create a new QObject with an optional parent.
+ * Register a QObject with the Rust registry.
  *
- * @param parent  Pointer to the parent QObject, or nullptr.
- * @return        Pointer to the newly created QObject, or nullptr on failure.
+ * Called automatically from the C++ QObject constructor.
+ * The caller must NOT call this function directly.
  *
- * The caller owns the returned QObject and must eventually delete it
- * through normal C++ deletion (which invokes the QObject destructor).
- *
- * @note This function is thread-safe with respect to registry access.
+ * @param obj    Pointer to the QObject instance.
+ * @param parent Pointer to the parent QObject, or nullptr.
  */
-QTRUST_EXPORT void *qobject_new(void *parent);
+QTRUST_EXPORT void qobject_register(std::uintptr_t obj, std::uintptr_t parent);
 
 /**
  * Mark an object as destructing and return the number of children
  * that still need to be deleted.
  *
- * The object remains registered so qobject_take_next_child continues
- * to work for its remaining children.
+ * Called from the C++ QObject destructor.
  *
  * @param obj  Pointer to the QObject being destroyed.
  * @return     Number of children that need to be deleted.
  */
-QTRUST_EXPORT int qobject_begin_destroy(void *obj);
+QTRUST_EXPORT int qobject_begin_destroy(std::uintptr_t obj);
 
 /**
  * Take the next child pointer for destruction.
  *
- * Returns the C++ pointer that the caller must delete.  Returns nullptr
- * when there are no more children to delete.
+ * Called from the C++ destructor in a loop.
  *
  * @param obj  Pointer to the parent QObject.
- * @return     Pointer to the child QObject to delete, or nullptr.
+ * @return     Pointer to the child QObject to delete, or 0 (nullptr).
  */
-QTRUST_EXPORT void *qobject_take_next_child(void *obj);
+QTRUST_EXPORT std::uintptr_t qobject_take_next_child(std::uintptr_t obj);
 
 /**
  * Unregister a child from the Rust registry after it has been deleted.
  *
- * Called by the child's QObject destructor (via qobject_unregister_child).
+ * Called from the C++ child's destructor.
  *
  * @param child  Pointer to the deleted child QObject.
  */
-QTRUST_EXPORT void qobject_unregister_child(void *child);
+QTRUST_EXPORT void qobject_unregister_child(std::uintptr_t child);
 
 /**
- * Set the parent of an object.
+ * Set the parent of an object at runtime.
  *
  * @param obj        Pointer to the object.
- * @param parent     New parent pointer, or nullptr.
+ * @param parent     New parent pointer, or 0.
  * @return           0 on success, non-zero error code on failure.
  *
  * Error codes:
@@ -83,15 +79,15 @@ QTRUST_EXPORT void qobject_unregister_child(void *child);
  *   3 - QObjectCycleDetected
  *   4 - QObjectThreadViolation
  */
-QTRUST_EXPORT int qobject_set_parent(void *obj, void *parent);
+QTRUST_EXPORT int qobject_set_parent(std::uintptr_t obj, std::uintptr_t parent);
 
 /**
  * Get the parent of an object.
  *
  * @param obj  Pointer to the object.
- * @return     Parent pointer, or nullptr if none.
+ * @return     Parent pointer, or 0 if none.
  */
-QTRUST_EXPORT void *qobject_get_parent(void *obj);
+QTRUST_EXPORT std::uintptr_t qobject_get_parent(std::uintptr_t obj);
 
 /**
  * Check if an object is still valid (registered in the Rust registry).
@@ -99,7 +95,7 @@ QTRUST_EXPORT void *qobject_get_parent(void *obj);
  * @param obj  Pointer to the object.
  * @return     1 if valid, 0 otherwise.
  */
-QTRUST_EXPORT int qobject_is_valid(void *obj);
+QTRUST_EXPORT int qobject_is_valid(std::uintptr_t obj);
 
 /**
  * Get the number of children for an object (as tracked by Rust).
@@ -107,24 +103,24 @@ QTRUST_EXPORT int qobject_is_valid(void *obj);
  * @param obj  Pointer to the object.
  * @return     Child count.
  */
-QTRUST_EXPORT int qobject_child_count(void *obj);
+QTRUST_EXPORT int qobject_child_count(std::uintptr_t obj);
 
 } // extern "C"
 
 // ---------------------------------------------------------------------------
-// QObjectData — internal data structure (mirrors QObjectPrivate subset)
+// QObjectData — internal data structure
 // ---------------------------------------------------------------------------
 
 /**
  * Minimal QObjectData for the relationship graph.
  *
- * This is a lightweight base structure that the QObject C++ class
- * embeds.  It tracks the C++-side parent pointer and the list of
- * child QObject pointers managed by the Rust registry.
+ * Mirrors a subset of Qt's QObjectPrivate::QObjectData:
+ * - `q_ptr`: back-pointer to the QObject
+ * - `parent`: C++-side parent pointer (mirrors Rust registry)
  *
- * @note The Rust registry is the authoritative source for the parent-child
- *       graph.  QObjectData.children tracks the opaque handles returned by
- *       qobject_new so the parent can properly delete its children.
+ * @note The Rust registry is the authoritative source for the
+ *       parent-child graph. QObjectData.parent is kept in sync
+ *       by the C++ wrapper.
  */
 struct QTRUST_EXPORT QObjectData {
     QObjectData() : q_ptr(nullptr), parent(nullptr) {}
@@ -145,18 +141,15 @@ struct QTRUST_EXPORT QObjectData {
 /**
  * Minimal Qt-compatible QObject C++ class.
  *
- * This class provides source-level compatibility with the Qt QObject API
- * for the implemented subset (construction, destruction, parenting).
- *
  * ## Supported features
  *
  * - Construction with optional parent: `QObject(QObject *parent = nullptr)`
- * - Virtual destructor
+ * - Virtual destructor with recursive child destruction
  * - Parent/child management: `parent()`, `setParent(QObject *)`
- * - Parent-child ownership: destroying a parent destroys children
- * - Independent child destruction
- * - Reparenting
- * - Cyclic relationship rejection
+ * - Parent-child ownership: destroying a parent destroys all children
+ * - Independent child destruction: destroys child and removes from parent
+ * - Reparenting: removes child from old parent, adds to new parent
+ * - Cyclic relationship rejection: `setParent` returns error code
  *
  * ## Unsupported features (documented, not stubbed)
  *
@@ -174,9 +167,6 @@ struct QTRUST_EXPORT QObjectData {
  * - dumpObjectTree / dumpObjectInfo
  * - blockSignals / signalsBlocked
  *
- * These features require the meta-object system, event loop, and threading
- * infrastructure, which are implemented in later phases.
- *
  * ## Architecture
  *
  * ```
@@ -185,19 +175,35 @@ struct QTRUST_EXPORT QObjectData {
  *       ▼
  *  QObject (this header — thin wrapper, fully virtual vtable)
  *       │
- *       ▼  FFI calls
- *  qt-object (Rust — owns the relationship graph)
+ *       ▼  FFI calls (qobject_register, qobject_begin_destroy, ...)
+ *  qt-core/Rust (owns the relationship graph)
  * ```
  *
- * Rust owns the authoritative parent-child graph.  C++ owns the actual
- * QObject instances (stack or heap).  The C++ destructor orchestrates
- * the destruction sequence through FFI functions.
+ * ## Object lifetime model
+ *
+ * 1. **Construction**: `new TestObject(parent)` calls C++ constructor,
+ *    which calls `qobject_register(obj, parent)` to register in Rust.
+ *    Rust inserts the object into the global registry and sets up
+ *    the parent-child link if parent is found.
+ *
+ * 2. **Parent-child ownership**: Rust maintains the authoritative graph.
+ *    Each QObjectState has `parent_id` and `children` fields.
+ *
+ * 3. **Independent child destruction**: When a child is deleted,
+ *    its C++ destructor calls `qobject_unregister_child` which removes
+ *    the child from Rust's registry and from its parent's children list.
+ *
+ * 4. **Parent destruction**: The C++ destructor calls `qobject_begin_destroy`
+ *    to get the child count, then iteratively calls `qobject_take_next_child`
+ *    to get each child pointer and `delete`s it. Each child's destructor
+ *    calls `qobject_unregister_child`. Finally, the parent calls
+ *    `qobject_unregister_child` on itself.
  *
  * ## Thread model
  *
  * QObject records the creating thread's ID.  Thread-affinity checks
- * are performed during setParent.  Full QThread integration (moveToThread,
- * thread() returning QThread*) is **not** implemented.
+ * are performed during `setParent`.  Full QThread integration
+ * (moveToThread, thread() returning QThread*) is **not** implemented.
  *
  * ## ABI compatibility
  *
@@ -214,22 +220,24 @@ public:
      *
      * @param parent  Parent QObject, or nullptr.
      *
-     * The constructor:
-     * 1. Calls the C++ QObjectData constructor.
-     * 2. Registers this object with the Rust registry.
-     * 3. Sets up the parent-child relationship via FFI.
+     * Construction protocol:
+     * 1. Allocate QObjectData on the heap.
+     * 2. Set d_ptr->q_ptr = this, d_ptr->parent = parent.
+     * 3. Call qobject_register(this, parent) to register in Rust.
+     *    Rust finds the parent (if already constructed) and sets up
+     *    the parent-child relationship in the global registry.
      */
     explicit QObject(QObject *parent = nullptr);
 
     /**
      * Virtual destructor.
      *
-     * Destruction protocol:
-     * 1. Notify Rust that destruction is starting (mark destructing,
-     *    get child count).
-     * 2. Iterate through children: take next child, delete it.
-     *    Each child's destructor calls qobject_unregister_child.
-     * 3. Unregister self from Rust.
+     * Destruction protocol (orchestrated by the C++ destructor):
+     * 1. Notify Rust: qobject_begin_destroy(this) — marks the object
+     *    as destructing and returns the number of children.
+     * 2. Delete all children: iterate, qobject_take_next_child(child_ptr),
+     *    delete child_ptr. Each child's destructor unregisters itself.
+     * 3. Unregister self: qobject_unregister_child(this).
      * 4. Destroy QObjectData.
      */
     virtual ~QObject();
@@ -237,10 +245,10 @@ public:
     /// Get the parent QObject.
     QObject *parent() const noexcept;
 
-    /// Set the parent QObject.
+    /// Set the parent QObject at runtime.
     ///
     /// @param parent  New parent, or nullptr.
-    /// @return 0 on success, error code on failure.
+    /// @return 0 on success, non-zero error code on failure.
     ///
     /// Error codes (QFfiStatus from qt-ffi):
     ///   1 - QObjectInvalidHandle
@@ -250,35 +258,28 @@ public:
     int setParent(QObject *parent);
 
     /**
-     * Get the number of children.
-     *
-     * @return Number of child QObject pointers (C++-side count).
+     * Get the number of children (C++-side count from Rust registry).
      */
     int childrenCount() const;
 
+    /// Pointer to the internal data — exposed for FFI access.
+    QObjectData *d_ptr;
+
 protected:
     /**
-     * Protected constructor for derived classes.
+     * Protected constructor for derived classes with pre-allocated data.
      *
-     * This constructor is used internally by the QObjectData
-     * construction sequence.  User code should use the public
-     * constructor.
+     * @param dd      Reference to a pre-allocated QObjectData.
+     * @param parent  Parent QObject, or nullptr.
+     *
+     * @note This constructor is for internal / advanced use only.
+     *       Derived classes should use the public constructor path.
      */
     QObject(QObjectData &dd, QObject *parent = nullptr);
-
-    /// Pointer to the internal data.
-    QObjectData *d_ptr;
 
 private:
     /// Internal helper for setting parent (used by constructor).
     void setParentInternal(QObject *parent);
 };
-
-// ---------------------------------------------------------------------------
-// QObjectData friend declaration — QObject accesses d_ptr
-// ---------------------------------------------------------------------------
-
-// QObjectData is a friend of QObject so that derived classes can
-// construct themselves using the protected constructor.
 
 #endif // QTRUST_QT_CORE_QOBJECT_H

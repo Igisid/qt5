@@ -48,10 +48,10 @@ Notes:
   `CORE_FOUNDATION_TEST_MATRIX.md`.
 - Production implementation files and public FFI contracts were not modified
   during the original test-infrastructure pass. The later dynamic-library
-  conversion added export annotations to public headers, a hidden
-  `qobject_cpp_new` allocation hook for `QObject` constructors, and shared
-  library/package/verification changes without changing public FFI signatures
-  or functional behavior.
+  conversion added export annotations to public headers and
+  shared-library/package/verification changes; the integrated QObject
+  lifecycle work registers objects directly through exported `qobject_*`
+  entry points (no internal allocation hook).
 
 ## Dynamic shared-library conversion (follow-up)
 
@@ -78,12 +78,12 @@ Notes:
   - [`DYNAMIC_LIBRARY_ARCHITECTURE.md`](DYNAMIC_LIBRARY_ARCHITECTURE.md)
   - [`DYNAMIC_LIBRARY_BUILDING.md`](DYNAMIC_LIBRARY_BUILDING.md)
   - [`DYNAMIC_LIBRARY_SYMBOLS.md`](DYNAMIC_LIBRARY_SYMBOLS.md)
-- Latest validation (Release): 11 CTest tests registered, 10 passed, 1 known
-  skip (`qobject_test`), 0 failed; Debug, forced fallback, CMake 3.16.8, GNU
-  BFD linker-map, Clang ASan/UBSan/TSan, Valgrind, installed consumer, and
-  differential Qt 6.12.1 runs are detailed in
-  `CORE_TEST_EXECUTION_REPORT.md`. The three required docs are the detailed
-  architecture/build/symbol evidence.
+- Latest validation (Release): 11 CTest tests registered, 11 passed, 0
+  failed; Debug, forced fallback, CMake 3.16.8, GNU BFD linker-map, Clang
+  ASan/UBSan/TSan (10 tests each, installed consumer omitted), Valgrind
+  (including `qobject_test`), installed consumer, and differential Qt 6.12.1
+  (12 tests) runs are detailed in `CORE_TEST_EXECUTION_REPORT.md`. The three
+  required docs are the detailed architecture/build/symbol evidence.
 
 ## Remaining blockers / limitations
 
@@ -99,11 +99,14 @@ Notes:
     C++ wrapper; appending to a default-constructed `QString` is a no-op.
   - Copy currently deep-clones Rust data; static `fromUtf8`/`fromUtf16` and
     many Qt QString APIs are not exposed by the C++ header.
-- QObject: existing `qobject_test` covers only lifecycle assertions. The C++
-  wrapper on this branch does not call `qobject_new()`/register in the Rust
-  registry, so parent-child destruction cascade and reparenting fail with
-  assertions active; reported as CTest SKIP, not fixed. No meta-object,
-  signals/slots, events or full QObject support is claimed.
+- QObject: `qobject_test` covers lifecycle behavior only (construction/
+  destruction counts, parent pointer, parent-destruction cascade,
+  child-before-parent, reparenting, multi-level ownership, cycle rejection,
+  virtual destructor, mixed lifecycle). The C++ wrapper registers objects in
+  the Rust registry from the constructor and destruction cascades through the
+  Rust graph, so all eight cases pass. Full QObject support (meta-object,
+  signals/slots, properties, events, timers, `deleteLater`, thread affinity,
+  `findChild`) is still not implemented or claimed.
 - QByteArray `clear()` leaves a non-null empty buffer whereas Qt 6.12.1 makes
   it null; excluded from the otherwise matching 61-line differential probe.
 - Full original Qt tests were not rebuilt/run (require full Qt build). System

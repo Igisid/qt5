@@ -3,8 +3,8 @@
  * Public C++ out-of-line wrapper symbols and the C ABI functions used by
  * inline headers/templates are exported with the QTRUST_QT_CORE_1.0 symbol
  * version.  Everything else (Rust runtime internals, compiler builtins,
- * template instantiations emitted by the C++ wrapper objects and the internal
- * Rust/C++ allocation callback) stays local to libqtrust_qtcore.
+ * template instantiations emitted by the C++ wrapper objects) stays local to
+ * libqtrust_qtcore.
  *
  * Mangled-symbol patterns are used so the policy is independent of linker
  * C++ demangling.  The matching public headers annotate the same API with

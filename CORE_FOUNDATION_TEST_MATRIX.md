@@ -43,25 +43,25 @@ that DSO and is never linked directly by an executable.
 | `core_integration_test` | PASS | Passed | all checks pass, `Failures: 0` |
 | `qmetatype_test` | PASS | Passed | 29 passed, 0 failed (including `test_over_aligned_type_registration`) |
 | `runtime_state_test` | PASS | Passed | Shared registry/runtime state verified across 2 TUs; ID/count stable over 500 iterations |
-| `qobject_test` | PASS (compiles) | **Skipped** (77) | Assertions active (`#undef NDEBUG`); aborts at `test_parent_destruction` because C++ QObject wrapper does not register with Rust registry |
+| `qobject_test` | PASS | Passed | 8 lifecycle cases pass; assertions active (`#undef NDEBUG`); constructor registers via `qobject_register` and destruction cascades children |
 | `link_dependency_check` | n/a | Passed | Every normal executable has `NEEDED libqtrust_qtcore.so.1`, dynamic public references, no local FFI definitions, no QtCore dependency |
 | `dynamic_library_elf_check` | n/a | Passed | ELF DYN, SONAME `libqtrust_qtcore.so.1`, RUNPATH `$ORIGIN`, 230 exports, no internal leaks, version node, `ldd -r` clean |
 | `installed_consumer_check` | n/a | Passed (non-sanitized builds) | Staged install consumed via installed package; two executables run 3x each without `LD_LIBRARY_PATH` |
 
-CTest totals in the standard Release configuration: **11 registered, 10 passed,
-1 skipped, 0 failed**. The skipped `qobject_test` is not reported as passing.
+CTest totals in the standard Release configuration: **11 registered, 11 passed,
+0 skipped, 0 failed**.
 
 ### Build-configuration matrix
 
 | Configuration | Result |
 |---|---|
-| Release, GCC 16, CMake 4.2 | 10 passed, 1 skipped, 0 failed |
-| Debug, GCC 16, CMake 4.2 | 10 passed, 1 skipped, 0 failed |
-| Forced whole-archive fallback (`QTRUST_FORCE_WHOLE_ARCHIVE_FALLBACK=ON`) | 10 passed, 1 skipped, 0 failed |
-| CMake 3.16.8 fallback | 10 passed, 1 skipped, 0 failed |
-| GNU BFD + linker map | 10 passed, 1 skipped, 0 failed; map 2,477 `libqt_core.a(` entries, 0 `libqt_core.so` |
-| Differential against system Qt 6.12.1 | 11 passed, 1 skipped, 0 failed (12 tests) |
-| Clang 23 ASan / UBSan / TSan | 9 passed, 1 skipped, 0 failed each (10 tests) |
+| Release, GCC 16, CMake 4.2 | 11 passed, 0 skipped, 0 failed |
+| Debug, GCC 16, CMake 4.2 | 11 passed, 0 skipped, 0 failed |
+| Forced whole-archive fallback (`QTRUST_FORCE_WHOLE_ARCHIVE_FALLBACK=ON`) | 11 passed, 0 skipped, 0 failed |
+| CMake 3.16.8 fallback | 11 passed, 0 skipped, 0 failed |
+| GNU BFD + linker map | 11 passed, 0 skipped, 0 failed; map 2,479 `libqt_core.a(` entries, 0 `libqt_core.so` |
+| Differential against system Qt 6.12.1 | 12 passed, 0 skipped, 0 failed (12 tests) |
+| Clang 23 ASan / UBSan / TSan | 10 passed, 0 skipped, 0 failed each (10 tests) |
 
 ### `qstring_test` details and skips
 
@@ -94,13 +94,13 @@ capacity/resize/insert/remove/prepend surface.
 Only lifecycle behavior is exercised (construction/destruction counts, parent
 pointer, parent-destruction cascade, child-before-parent, reparenting,
 multi-level ownership, cycle rejection, virtual destructor, mixed lifecycle).
-It does not cover FFI handle/value APIs, `QMetaObject`/`Q_OBJECT`, signals or
-slots, properties, events/timers, `deleteLater`, thread affinity or child
-lookup. On this branch the C++ wrapper does not call `qobject_new()` and does
-not cascade parent destruction; the binary aborts at the known assertion and
-leaks children if run directly. CTest skip wrapper translates only that exact
-known assertion; `--strict` treats it as failure. The executable links
-dynamically against public `QObject`/`QObjectData` C++ symbols in the DSO.
+All eight cases pass. It does not cover FFI handle/value APIs,
+`QMetaObject`/`Q_OBJECT`, signals or slots, properties, events/timers,
+`deleteLater`, thread affinity or child lookup. The C++ wrapper registers
+each object with the Rust registry from the constructor via `qobject_register`
+and cascades destruction through the registry; no allocation hook is used.
+The executable links dynamically against public `QObject`/`QObjectData` C++
+symbols in the DSO.
 
 ### `qdatetime_test`
 
@@ -150,22 +150,23 @@ real reference comparison, not a skipped reference run.
 
 ## Sanitizers and Valgrind
 
-- Clang 23 ASan: 9 passed, 1 skipped, 0 failed (installed consumer omitted);
-  no ASan/LSan errors in executed tests.
-- Clang 23 UBSan: 9 passed, 1 skipped, 0 failed; no UBSan reports.
-- Clang 23 TSan: 9 passed, 1 skipped, 0 failed; C++ wrappers/tests only, Rust
+- Clang 23 ASan: 10 passed, 0 skipped, 0 failed (installed consumer omitted);
+  no ASan/LSan errors in executed tests, including `qobject_test`.
+- Clang 23 UBSan: 10 passed, 0 skipped, 0 failed; no UBSan reports.
+- Clang 23 TSan: 10 passed, 0 skipped, 0 failed; C++ wrappers/tests only, Rust
   staticlib not instrumented.
 - Clang/Linux uses `-shared-libsan`; matching shared runtime DSO is staged next
   to `libqtrust_qtcore.so` and resolved via `$ORIGIN`/`$ORIGIN/lib`.
 - GCC 16 sanitizer builds fail to link on this host because
   `/usr/lib64/libasan.so.8.0.0` (and related 64-bit runtime files) are absent.
-- Valgrind on the 7 non-QObject executables (`qbytearray`, `qstring`,
-  `qvariant`, `qdatetime`, `qmetatype`, `core_integration`, `runtime_state`):
-  each reports 0 Valgrind errors, 0 definitely lost, 0 indirectly lost. Each
-  reports process-lifetime Rust registry/global allocations as `possibly lost`
-  (3,332–4,264 bytes depending on test), which are not errors under
-  `--errors-for-leak-kinds=definite,indirect`; no absolute zero-leak claim is
-  made. `qobject_test` is excluded due to the known assertion abort.
+- Valgrind on all 8 executable tests (`qbytearray`, `qstring`, `qvariant`,
+  `qdatetime`, `qmetatype`, `qobject`, `core_integration`, `runtime_state`):
+  each reports 0 Valgrind errors, 0 definitely lost, 0 indirectly lost.
+  `qobject_test` reports 0 errors/0 definite/0 indirect and 4,060 bytes in 46
+  blocks `possibly lost` from process-lifetime Rust globals (other tests
+  3,332–4,264 bytes); these are not errors under
+  `--errors-for-leak-kinds=definite,indirect`, and no absolute zero-leak claim
+  is made.
 
 ## Shared-library ELF / symbol verification
 
@@ -177,8 +178,8 @@ real reference comparison, not a skipped reference run.
   `qtime_*` 20, `qdatetime_*` 31, `qvar_*` 17, `qmt_*` 25, `qobject_*` 8) plus
   61 public C++ wrappers (`QMetaType`, `QVariant`, `QObject`, `QObjectData`),
   under version node `QTRUST_QT_CORE_1.0`.
-- No internal Rust symbols or `qobject_cpp_new` exported; 53 runtime undefined
-  imports all resolved; `ldd -r` clean; no development paths in release library
+- No internal Rust symbols, legacy `qobject_new`, or `qobject_cpp_new` exported;
+  52 runtime undefined imports all resolved; `ldd -r` clean; no development paths in release library
   strings after path remapping (`/rustup`, `/cargo`).
 - Test and consumer executables have `NEEDED libqtrust_qtcore.so.1`, no local
   FFI definitions, and no system QtCore dependency (except the intentional
@@ -187,13 +188,11 @@ real reference comparison, not a skipped reference run.
 
 ## Skipped / not run
 
-- `qobject_test` known QObject wrapper registration/cascade limitation.
 - `qstring_test` three explicit known-limitation skipped checks listed above.
 - Full original Qt test suite (not built/run; system Qt 6.12.1 used only for the
   61-line differential probe).
 - Named time zones / DST QDateTime behavior.
 - Rust-instrumented sanitizer runs; Windows/macOS/MSVC builds.
-- Valgrind on `qobject_test` (known assertion abort).
 - Installed consumer check in sanitizer builds (intentionally omitted because a
   production package must not propagate sanitizer link flags).
 

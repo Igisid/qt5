@@ -381,35 +381,10 @@ qtrust_add_cpp_test(qdatetime_test)
 qtrust_add_cpp_test(qmetatype_test)
 qtrust_add_cpp_test(qvariant_test)
 qtrust_add_cpp_test(core_integration_test)
+qtrust_add_cpp_test(qobject_test)
 qtrust_add_cpp_test(runtime_state_test
     tests/cpp/runtime_state_test.cpp
     tests/cpp/runtime_state_peer.cpp)
-
-# QObject: the existing lifecycle test uses assert() (kept active with
-# `#undef NDEBUG` in the test source). On this branch the C++ QObject wrapper
-# does not register instances with the Rust registry, so the parent-child
-# destruction assertion fails. Translate only that exact known failure to a
-# CTest SKIP.
-add_executable(qobject_test tests/cpp/qobject_test.cpp)
-target_link_libraries(qobject_test PRIVATE qtrust_qtcore)
-target_compile_features(qobject_test PRIVATE cxx_std_20)
-set_target_properties(qobject_test PROPERTIES
-    BUILD_RPATH "${_qtrust_test_build_rpath}"
-)
-if(BUILD_TESTING)
-    if(UNIX)
-        add_test(NAME qobject_test
-            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_qobject_test.sh
-                    $<TARGET_FILE:qobject_test>)
-        set_tests_properties(qobject_test PROPERTIES
-            SKIP_RETURN_CODE 77
-            LABELS "qtcore;known-limitation")
-    else()
-        add_test(NAME qobject_test COMMAND qobject_test)
-        set_tests_properties(qobject_test PROPERTIES
-            LABELS "qtcore;known-limitation")
-    endif()
-endif()
 
 # Verify that test executables dynamically link libqtrust_qtcore.so and never
 # a system QtCore library or the internal Rust static archive.  The Linux

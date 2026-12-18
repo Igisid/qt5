@@ -43,27 +43,27 @@ Rust PIC relocation model are used for all objects embedded into the DSO.
   `_ZNK9QMetaType*`, `_ZN8QVariant*`, `_ZNK8QVariant*`.
 
 Everything else matches `local: *;`, including internal Rust symbols
-(`_R*`, `rust_eh_personality`), compiler-generated runtime helpers, C++
-template instantiations emitted by wrapper objects, and the internal
-`qobject_cpp_new` hook. Mangled patterns are used deliberately: demangled
-wildcard patterns are linker-specific and were not reliable across GNU BFD and
-Wild during verification.
+(`_R*`, `rust_eh_personality`), compiler-generated runtime helpers, and C++
+template instantiations emitted by wrapper objects. Mangled patterns are used
+deliberately: demangled wildcard patterns are linker-specific and were not
+reliable across GNU BFD and Wild during verification.
 
-### `QObject` internal hook
+### `QObject` lifecycle registration
 
-`qobject_compat.cpp` declares a file-local/hidden
-`extern "C" void *qobject_cpp_new(void *parent)` that calls the Rust
-`qobject_new` implementation. `QObject` public constructors call that hidden
-C++ hook so their exported C++ ABI stays stable without exporting an additional
-C ABI allocator. The symbol is local in the DSO symbol table and absent from
-the dynamic symbol table.
+`qobject_compat.cpp` registers each `QObject` directly with the Rust registry
+from its constructor via the exported `qobject_register` C ABI entry point.
+Destruction calls the exported `qobject_begin_destroy`,
+`qobject_take_next_child`, and `qobject_unregister_child` entries; runtime
+parent operations use `qobject_set_parent`/`qobject_get_parent`, and queries
+use `qobject_is_valid`/`qobject_child_count`. No internal C++/Rust allocation
+callback symbol exists or is exported.
 
 ## Symbol dependency table
 
 | Origin / consumer reference | Symbols referenced | Resolution in final DSO / executable | Visibility |
 |---|---|---|---|
 | C++ wrapper objects in `libqtrust_qtcore` (`*_compat.cpp`) | `qba_*`, `qstr_*`, `qdate_*`, `qtime_*`, `qdatetime_*`, `qvar_*`, `qmt_*`, `qobject_*` FFI | Resolved at DSO link time from `libqt_core.a` embedded by whole-archive | FFI symbols exported with `QTRUST_QT_CORE_1.0`; other Rust/core internals local |
-| `qobject_compat.cpp` internal constructors | hidden `qobject_cpp_new` | Resolved within `qobject_compat.cpp`; calls Rust `qobject_new` | Local (not in `nm -D`) |
+| `qobject_compat.cpp` constructor/destructor path | Exported `qobject_*` FFI entries | Resolved at DSO link time from embedded `libqt_core.a` | Exported with `QTRUST_QT_CORE_1.0` |
 | Inline headers/templates compiled in consumer TUs (`QMetaType`, `QVariant`, `QString`, etc.) | Public FFI prefixes (`qmt_*`, `qvar_*`, `qstr_*`, ...) | Dynamic undefined references in executable/libraries, resolved from `libqtrust_qtcore.so.1` | Exported by DSO with version node |
 | Consumer usage of out-of-line wrappers (`QObject` in `qobject_test`, `QMetaType`, `QVariant`) | Mangled public C++ symbols (`_ZN7QObject*`, `_ZNK9QMetaType*`, `_ZN8QVariant*`, ...) | Dynamic undefined references resolved from `libqtrust_qtcore.so.1` | Exported by DSO; templates/inlines in consumer |
 | Embedded Rust runtime (`libqt_core.a`) | Rust `std`/`core` and libc/libm/libgcc helper calls | Resolved internally or against `libstdc++.so.6`, `libgcc_s.so.1`, `libc.so.6`, loader | Internal Rust symbols localized; only public FFI and C++ wrappers exported |
@@ -83,13 +83,14 @@ From the final Release library (`nm -D --defined-only`, stripping `@version`):
 | `qdatetime_` | 31 | `qdatetime_new`, `qdatetime_clone`, `qdatetime_to_msecs_since_epoch` |
 | `qvar_` | 17 | `qvar_new`, `qvar_from_type`, `qvar_clone`, `qvar_destroy`, `qvar_equals` |
 | `qmt_` | 25 | `qmt_init_registry`, `qmt_register_type`, `qmt_descriptor`, `qmt_type_name` |
-| `qobject_` | 8 | `qobject_new`, `qobject_begin_destroy`, `qobject_take_next_child`, `qobject_set_parent` |
+| `qobject_` | 8 | `qobject_register`, `qobject_begin_destroy`, `qobject_take_next_child`, `qobject_set_parent` |
 | **FFI total** | **169** | |
 | Public C++ wrappers | 61 | `QMetaType`, `QVariant`, `QObject`, `QObjectData` out-of-line symbols and RTTI/vtables |
 | **Total exported dynamic symbols** | **230** | plus version node `QTRUST_QT_CORE_1.0` (BFD `nm -D` reports 231 including the version node; filter by symbol type/version) |
 
-No Rust runtime symbols, `_ZN...QtPrivate` symbols, `qobject_cpp_new`, or
-private C++ template symbols appear in the exported set.
+No Rust runtime symbols, `_ZN...QtPrivate` symbols, legacy `qobject_new` or
+`qobject_cpp_new` symbols, or private C++ template symbols appear in the
+exported set.
 
 ## Linker map analysis
 
@@ -98,11 +99,10 @@ A GNU BFD build (`-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=bfd`) generated
 
 | Check | Result |
 |---|---|
-| Map entries referencing `libqt_core.a(` | **2477** |
+| Map entries referencing `libqt_core.a(` | **2479** |
 | Map references to `libqt_core.so` | **0** |
 | Whole archive member extraction | Rust object members listed under `libqt_core.a(...)` in map, including `qt_core-*.rcgu.o` |
-| `qobject_cpp_new` | Present in map at `0x237e0` in `qobject_compat.cpp` object, local/hidden; absent from dynamic exports |
-| `qmt_register_type`, `qstr_new`, `qba_new`, `qvar_new`, `qobject_new` | Present in map from `libqt_core.a(...)` members |
+| `qmt_register_type`, `qstr_new`, `qba_new`, `qvar_new`, `qobject_register` | Present in map from `libqt_core.a(...)` members; no `qobject_new`/`qobject_cpp_new` entry |
 | `QObject` public wrappers | Present in map from `qobject_compat.cpp.o`, exported via version script |
 
 The linker-map probe in CMake emits the map only when the active linker
@@ -130,13 +130,13 @@ Inspected with `readelf -h`, `readelf -d`, `readelf -Ws`, `readelf -V`,
 | QtCore / Rust shared dependency | None; no `libQt*Core`, no `libqt_core.so` |
 | TEXTREL | None |
 | Dynamic defined symbols | 230 (169 public FFI + 61 public C++), version node `QTRUST_QT_CORE_1.0` |
-| Undefined dynamic symbols | 53 imports, all satisfied by NEEDED runtime libraries; no `_R*`, `qobject_cpp_new`, or internal Rust references |
+| Undefined dynamic symbols | 52 imports, all satisfied by NEEDED runtime libraries; no `_R*`, `qobject_new`/`qobject_cpp_new`, or internal Rust references |
 | `ldd -r` | No `undefined symbol`, no `not found` |
 | Version information | `.gnu.version_d` defines `QTRUST_QT_CORE_1.0`; `.gnu.version_r` requires CXXABI/GLIBC/GCC versions |
 | Development paths in binary strings | None after path remapping (`/home/...`, `/tmp/...`, worktree/build paths absent; Rust source paths use `/rustup/...` and `/cargo/...`) |
 | `objdump -T` / `readelf -Ws` | Show public `qmt_register_type` and public C++ symbols in dynamic table; internal symbols remain local |
 
-The 53 dynamic imports are all standard runtime imports:
+The 52 dynamic imports are all standard runtime imports:
 
 - glibc/libc: allocation (`malloc`, `calloc`, `realloc`, `free`, `posix_memalign`),
   memory/string (`memcpy`, `memmove`, `memset`, `bcmp`, `strlen`), file/process

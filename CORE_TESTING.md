@@ -47,7 +47,7 @@ consumer link dependency. CMake exports the imported target `QTRust::Core`.
 | `qbytearray_test` | `tests/cpp/qbytearray_test.cpp` | QByteArray subset (20 checks) |
 | `qstring_test` | `tests/cpp/qstring_test.cpp` | QString subset, UTF-8/UTF-16, QMetaType/QVariant integration |
 | `qdatetime_test` | `tests/cpp/qdatetime_test.cpp` | QDate/QTime/QDateTime subset |
-| `qobject_test` | `tests/cpp/qobject_test.cpp` | Existing QObject lifecycle test (known limitation, see below) |
+| `qobject_test` | `tests/cpp/qobject_test.cpp` | QObject lifecycle, parent-child ownership, reparenting (lifecycle-only scope) |
 | `qvariant_test` | `tests/cpp/qvariant_test.cpp` | QVariant/QMetaType subset |
 | `qmetatype_test` | `tests/cpp/qmetatype_test.cpp` | QMetaType subset (29 checks, including over-aligned registration) |
 | `core_integration_test` | `tests/cpp/core_integration_test.cpp` | Cross-component integration scenarios |
@@ -119,18 +119,13 @@ CXX=clang++ CC=clang ./scripts/run-core-tests.sh --cpp-only \
 # Optional differential run against system Qt 6 (package prefix or Qt CMake dir)
 ./scripts/run-core-tests.sh --cpp-only --differential /usr \
     --build-dir build/rust-qt-differential
-
-# Treat known-limitation wrapper results as real failures
-./scripts/run-core-tests.sh --cpp-only --strict
 ```
 
 Other options: `--build-dir DIR` (relative paths are relative to the worktree
 root), `--full` (default mode), and `JOBS=N` in the environment. `--rust-only`
 cannot be combined with C++-only options. The default build directory is
 `build/rust-qt`, with `-asan`/`-ubsan`/`-tsan` and/or `-differential` suffixes
-when those options are used. `--strict` exports
-`QTRUST_STRICT_KNOWN_FAILURES=1`, which disables the known-limitation
-translation in the QObject wrapper.
+when those options are used.
 
 ## Test coverage and intentional skips
 
@@ -241,25 +236,23 @@ support.
 Two integration facts matter:
 
 - The test uses `<cassert>`. `CMakeLists.txt` builds in Release by default,
-  which defines `NDEBUG` and silently compiled all checks out. The test source
-  now has `#undef NDEBUG` before `<cassert>` so its assertions are always
-  active.
-- On this branch `cpp/qtcore/src/qobject_compat.cpp` allocates `QObjectData`
-  and records the C++ parent pointer, but does not call `qobject_new()` or
-  register objects with the Rust object registry. Consequently parent
-  destruction does not cascade to children, and with assertions active the
-  binary aborts at `test_parent_destruction` (expected destruction count 4,
-  actual 1). `tests/run_qobject_test.sh` translates only that exact known
-  assertion into CTest's `SKIP` return code 77. Any other failure is
-  propagated. `QTRUST_STRICT_KNOWN_FAILURES=1`/`--strict` turns the known
-  failure into a failure. The known limitation also leaks child objects if run
-  directly under ASan/LSan or Valgrind; it is excluded from the default
-  Valgrind pass.
+  which defines `NDEBUG` and would compile all checks out. The test source has
+  `#undef NDEBUG` before `<cassert>` so its assertions are always active.
+- `cpp/qtcore/src/qobject_compat.cpp` allocates `QObjectData` and registers
+  each object with the Rust registry from the constructor via
+  `qobject_register()`. Destruction queries `qobject_begin_destroy()`, deletes
+  children returned by `qobject_take_next_child()`, and unregisters with
+  `qobject_unregister_child()`; `setParent()` uses `qobject_set_parent()`.
+  Parent destruction therefore cascades to all children, reparenting updates
+  both sides, and cyclic parenting is rejected. `qobject_test` is a regular
+  CTest target and passes all eight lifecycle cases in Release, Debug,
+  sanitizer, and Valgrind runs.
 
 The test executable links dynamically to the public `QObject`/`QObjectData`
 C++ symbols in `libqtrust_qtcore.so.1`; `link_dependency_check` accepts those
-public C++ dynamic references as well as FFI references. The internal
-`qobject_cpp_new` hook remains hidden.
+public C++ dynamic references as well as FFI references. The eight
+`qobject_*` FFI entries used by the wrapper are exported from the DSO under
+`QTRUST_QT_CORE_1.0`; no internal allocation hook is used or exported.
 
 ### `qmetatype_test`
 
@@ -303,7 +296,7 @@ nm -D --undefined-only build/rust-qt/qstring_test \
 # The archive still defines the FFI entry points, but it is embedded only in
 # the shared library, not linked into the executable.
 nm -g --defined-only rust-qt/target/release/libqt_core.a \
-    | grep -E ' T (qstr_new_from_utf8|qba_new|qmt_init_registry|qvar_new|qdate_new|qtime_new|qdatetime_new|qobject_new)$'
+    | grep -E ' T (qstr_new_from_utf8|qba_new|qmt_init_registry|qvar_new|qdate_new|qtime_new|qdatetime_new|qobject_register)$'
 ```
 
 Expected test executable dependencies are `libqtrust_qtcore.so.1`,
@@ -330,7 +323,7 @@ bash rust-qt/tests/verify_dynamic_library.sh \
 See [`DYNAMIC_LIBRARY_SYMBOLS.md`](DYNAMIC_LIBRARY_SYMBOLS.md) for the complete
 export inventory, linker-map counts, undefined-symbol table, and ELF output.
 The latest Linux Release library has 230 exported dynamic symbols (169 FFI +
-61 public C++), no internal Rust leaks, 53 standard-runtime undefined imports
+61 public C++), no internal Rust leaks, 52 standard-runtime undefined imports
 resolved by NEEDED libraries, `RUNPATH [$ORIGIN]`, and no development paths in
 its strings.
 
@@ -405,7 +398,7 @@ Compatibility and caveats:
 - The installed-consumer CTest is omitted in sanitizer builds because a normal
   production consumer is not linked with sanitizer flags and the exported
   package must not propagate them. Sanitizer runs therefore register 10 tests:
-  9 passed, 1 known skip, 0 failed.
+  all 10 pass, 0 failed.
 - On this container, GCC 16 sanitizer links fail because
   `/usr/lib/gcc/x86_64-redhat-linux/16/libasan.so` (and the corresponding
   UBSan/TSan linker scripts) reference missing 64-bit runtime files such as
@@ -420,8 +413,8 @@ CXX=clang++ CC=clang ./scripts/run-core-tests.sh --cpp-only \
     --sanitizer tsan --build-dir build/rust-qt-tsan-clang
 ```
 
-`qobject_test` is classified as a known CTest skip before LSan runs in these
-runs; do not treat that as sanitizer coverage of QObject.
+`qobject_test` now participates in all sanitizer runs; the Rust staticlib
+itself remains uninstrumented by these CMake flags.
 
 ## Valgrind
 
@@ -444,14 +437,13 @@ DEBUGINFOD_URLS="" valgrind \
 ```
 
 The default Valgrind set is `qbytearray_test`, `qstring_test`,
-`qvariant_test`, `qdatetime_test`, `qmetatype_test`, `core_integration_test`,
-and `runtime_state_test`. The script fails on Valgrind-detected errors
-(`--error-exitcode=99`) or a nonzero test status, and skips `qobject_test` with
-an explicit message because its known assertion aborts before a meaningful
-leak check. Valgrind reports are only meaningful for the non-sanitized build;
-do not mix with ASan/TSan.
+`qvariant_test`, `qdatetime_test`, `qmetatype_test`, `qobject_test`,
+`core_integration_test`, and `runtime_state_test`. The script fails on
+Valgrind-detected errors (`--error-exitcode=99`) or a nonzero test status.
+Valgrind reports are only meaningful for the non-sanitized build; do not mix
+with ASan/TSan.
 
-All seven default targets report `ERROR SUMMARY: 0 errors`,
+All eight default targets report `ERROR SUMMARY: 0 errors`,
 `definitely lost: 0`, and `indirectly lost: 0`. Valgrind also reports
 `possibly lost` allocations from process-lifetime Rust registry/global
 initialization; these are not errors under the configured leak categories and
@@ -498,13 +490,14 @@ and `isEmpty()` after `clear()`. Build warnings from Qt 6.12.1's deprecated
 
 ## Remaining limitations
 
-- `qobject_test` remains a known QObject wrapper registry/parent-child cascade
-  limitation, reported as CTest SKIP 77 (not a pass).
+- QObject coverage is lifecycle-only: no `QMetaObject`/`Q_OBJECT`, signals or
+  slots, properties, events/timers, `deleteLater`, thread affinity, or
+  `findChild`/`findChildren`.
 - `qstring_test` has three explicit skipped checks: handle-backed `toUtf8()`,
   null/empty equality, and append to a default-constructed string.
 - `QByteArray::clear()` nullness differs from Qt 6.12.1.
 - Named time zones, `QTimeZone`, DST/local-time behavior, full Qt API surface,
   original Qt test suite, Rust-instrumented sanitizers, and Windows/macOS/MSVC
   validation remain out of scope.
-- Valgrind excludes `qobject_test` and reports process-lifetime Rust globals as
-  `possibly lost`; no absolute zero-leak claim is made.
+- Valgrind reports process-lifetime Rust globals as `possibly lost`; no
+  absolute zero-leak claim is made.

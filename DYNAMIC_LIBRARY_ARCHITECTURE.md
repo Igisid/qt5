@@ -149,8 +149,9 @@ The public boundary is defined in two layers:
    everything else.
 
 The library target uses `CXX_VISIBILITY_PRESET hidden`,
-`VISIBILITY_INLINES_HIDDEN ON`, and `-fPIC`/PIC Rust objects. The internal
-QObject allocation hook `qobject_cpp_new` is deliberately hidden and is not
+`VISIBILITY_INLINES_HIDDEN ON`, and `-fPIC`/PIC Rust objects. `QObject` is
+registered directly from its C++ constructor through the exported
+`qobject_register` C ABI entry point; no internal allocation hook is needed or
 exported. Exact counts, symbol dependency tables, and ELF verification are in
 [`DYNAMIC_LIBRARY_SYMBOLS.md`](DYNAMIC_LIBRARY_SYMBOLS.md).
 
@@ -204,14 +205,18 @@ Linux-only. On macOS a linker exported-symbol list would be needed to enforce
 the same complete hiding policy for Rust symbols; this has not been implemented
 or tested. No macOS dylib build has been executed in this environment.
 
-## Preserved functional limitations
+## Functional scope and preserved limitations
 
 This work changes the distribution/link architecture and symbol visibility; it
-does not implement new Qt classes or fix the pre-existing behavioral
-limitations documented in `CORE_TEST_EXECUTION_REPORT.md` and `CORE_TESTING.md`:
+does not add new Qt classes. The integrated QObject lifecycle work makes the
+C++ QObject wrapper register with the Rust registry, so parent-child
+destruction cascade, reparenting, and cycle rejection now pass
+`qobject_test`. Remaining behavioral limitations are documented in
+`CORE_TEST_EXECUTION_REPORT.md` and `CORE_TESTING.md`:
 
-- QObject wrapper lifecycle/parent-child registry integration remains
-  incomplete (`qobject_test` remains a known CTest SKIP 77 wrapper).
+- QObject support is lifecycle-only (no `QMetaObject`/`Q_OBJECT`, signals/slots,
+  properties, events/timers, `deleteLater`, thread affinity, or
+  `findChild`/`findChildren`).
 - QString `toUtf8()` handle-backed FFI mismatch, null/empty conflation, and
   default-constructed append no-op remain explicit `qstring_test` skips.
 - QByteArray `clear()` nullness remains a known difference from Qt 6.12.1 in

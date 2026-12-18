@@ -25,9 +25,4 @@
 #  define QTRUST_EXPORT
 #endif
 
-// Backwards-compatible alias used by older QObject declarations.
-#ifndef QTRUST_QOBJECT_EXPORT
-#  define QTRUST_QOBJECT_EXPORT QTRUST_EXPORT
-#endif
-
 #endif // QTRUST_EXPORT_H

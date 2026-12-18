@@ -64,7 +64,7 @@ path) to include the install prefix; the package install directory is
 | RUNPATH | `CMAKE_BUILD_RPATH_USE_ORIGIN ON`; library `INSTALL_RPATH "$ORIGIN"` with `INSTALL_RPATH_USE_LINK_PATH OFF`; on Unix `BUILD_WITH_INSTALL_RPATH ON` so build and staged install both have clean `$ORIGIN` (no empty `$ORIGIN:` trailing entry); test executables use `$ORIGIN/lib` |
 | Linker map | A configure-time probe detects whether the active linker supports `-Map`; if supported, options generate `${CMAKE_CURRENT_BINARY_DIR}/qtrust_qtcore.map`. Wild/mold configurations without `-Map` still build; GNU BFD generates and is verified |
 | Sanitizers | Existing ASan/UBSan/TSan options retained. On Clang/Linux, `-shared-libsan` is added and matching shared runtime DSOs are copied next to the library; install-consumer test is omitted in sanitizer builds because a production package must not propagate sanitizer link flags |
-| Tests/CTest | Added `runtime_state_test`, `dynamic_library_elf_check`, `installed_consumer_check` (non-sanitized); updated `link_dependency_check`; existing QObject known-skip wrapper preserved |
+| Tests/CTest | Added `runtime_state_test`, `dynamic_library_elf_check`, `installed_consumer_check` (non-sanitized); updated `link_dependency_check`; `qobject_test` is a regular CTest target now that the QObject lifecycle is integrated |
 | Installation | `install(TARGETS qtrust_qtcore EXPORT QTRustCoreTargets ...)` to `RUNTIME`/`LIBRARY`/`ARCHIVE` destinations; install public headers and `cmake/QTRustCoreConfig*.cmake`, `QTRustCoreTargets.cmake` |
 | Differential testing | Existing optional `core_value_diff_rust` links `qtrust_qtcore`; reference binary intentionally links `Qt6::Core` |
 
@@ -79,7 +79,7 @@ the raw flags directly to the shared target's private link libraries:
 ```
 
 With CMake 3.16.8 this produced a working `libqtrust_qtcore.so.1.0.0`; all 11
-CTests passed except the expected `qobject_test` SKIP, including the installed
+CTests passed, including `qobject_test`, the ELF checks, and the installed
 consumer check. CMake 4.2 with
 `-DQTRUST_FORCE_WHOLE_ARCHIVE_FALLBACK=ON` produced the same behavior.
 
@@ -102,9 +102,9 @@ remapping.
 Both configurations were built and tested:
 
 - Release: Cargo `release` profile, optimized C++ (`-O3 -DNDEBUG`), 11 CTests
-  registered, 10 passed, 1 known skip, 0 failed.
+  registered, 11 passed, 0 failed.
 - Debug: Cargo `debug` profile (`target/debug/libqt_core.a`), Debug C++ flags,
-  11 CTests registered, 10 passed, 1 known skip, 0 failed.
+  11 CTests registered, 11 passed, 0 failed.
 - Both libraries carry `SONAME libqtrust_qtcore.so.1` and RUNPATH `$ORIGIN`.
 
 ## Installed package and independent consumer
@@ -177,7 +177,7 @@ and copies the matching shared runtime (`libclang_rt.asan.so`,
 `libqtrust_qtcore.so`. The library's `$ORIGIN` RUNPATH and tests'
 `$ORIGIN/lib` RUNPATH locate them without absolute paths or `LD_LIBRARY_PATH`.
 
-Sanitizer runs register 10 CTests (9 passed, 1 known skip, 0 failed); the
+Sanitizer runs register 10 CTests (all pass, 0 failed); the
 installed-consumer check is intentionally not registered there because a
 normal production package consumer is not linked with sanitizer runtime flags
 and the exported target must not propagate them. Rust code is still built by

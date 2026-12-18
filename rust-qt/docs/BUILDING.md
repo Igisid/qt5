@@ -96,7 +96,7 @@ cmake --build build/rust-qt-debug --parallel
 ```
 Uses Cargo's `debug` profile (`target/debug/libqt_core.a`) and unoptimized C++
 debug flags. Both Debug and Release builds were validated with 11 CTests
-registered (10 passed, `qobject_test` known skip).
+registered and all passing.
 
 ## Installation and Downstream Use
 
@@ -140,8 +140,8 @@ Use CTest from the build directory:
 ctest --test-dir build/rust-qt --output-on-failure
 ```
 
-The standard Release CTest run has 11 tests: 10 pass, `qobject_test` is a
-known-limitation SKIP (CTest 77), 0 fail. Targets include:
+The standard Release CTest run has 11 tests: all 11 pass, 0 fail. Targets
+include:
 
 - `qbytearray_test` (20 checks)
 - `qstring_test` (153 passed, 0 failed, 3 explicit known-limitation skips)
@@ -150,7 +150,7 @@ known-limitation SKIP (CTest 77), 0 fail. Targets include:
 - `qmetatype_test` (29 checks including over-aligned registration)
 - `core_integration_test`
 - `runtime_state_test` (shared QMetaType/runtime state across 2 TUs)
-- `qobject_test` (known QObject wrapper lifecycle limitation; not a pass)
+- `qobject_test` (lifecycle and parent-child cascade; 8 cases)
 - `link_dependency_check` (dynamic linkage/ELF dependency verification)
 - `dynamic_library_elf_check` (DSO ELF/symbol/version/optional map check)
 - `installed_consumer_check` (non-sanitized builds)
@@ -260,7 +260,7 @@ rustup update nightly
 ```
 
 ### Known functional limitations
-QObject parent-child cascade (`qobject_test` known skip), QString `toUtf8()`
-handle-backed path/null-empty semantics/default append, QByteArray `clear()`
-nullness, named time zones, and full Qt API coverage remain documented
-limitations. They are not fixed by the dynamic-library conversion.
+QString `toUtf8()` handle-backed path/null-empty semantics/default append,
+QByteArray `clear()` nullness, named time zones, full Qt API coverage, and the
+lifecycle-only QObject scope (no meta-object/signals/slots/events) remain
+documented limitations. They are not fixed by the dynamic-library conversion.

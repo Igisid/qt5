@@ -81,7 +81,7 @@ required_ffi=(
     qdatetime_new qdatetime_clone qdatetime_to_msecs_since_epoch
     qvar_new qvar_from_type qvar_from_type_move qvar_clone qvar_destroy qvar_equals
     qmt_init_registry qmt_register_type qmt_descriptor qmt_type_name qmt_copy qmt_equals
-    qobject_new qobject_begin_destroy qobject_take_next_child qobject_unregister_child
+    qobject_register qobject_begin_destroy qobject_take_next_child qobject_unregister_child
     qobject_set_parent qobject_get_parent qobject_is_valid qobject_child_count
 )
 for sym in "${required_ffi[@]}"; do
@@ -101,9 +101,6 @@ for sym in "${required_cxx[@]}"; do
     fi
 done
 
-if grep -qx 'qobject_cpp_new' "$symfile"; then
-    fail "internal allocation hook qobject_cpp_new is exported"
-fi
 if grep -Eq '^_R|^rust_eh_personality$|^__rust|^_ZN.*QtPrivate' "$symfile"; then
     fail "Rust runtime/private C++ symbol leaked into dynamic symbol table"
 fi
@@ -128,7 +125,7 @@ fi
 
 # ── Undefined symbols / dependencies ────────────────────────────────
 if nm -D --undefined-only "$lib" 2>/dev/null \
-    | grep -Eq 'qobject_cpp_new|_RNv|_RINv|libqt_core'; then
+    | grep -Eq '_RNv|_RINv|libqt_core'; then
     fail "library has unresolved internal Rust/C++ symbols"
 fi
 
