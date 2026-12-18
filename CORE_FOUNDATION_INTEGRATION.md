@@ -85,6 +85,37 @@ Notes:
   (12 tests) runs are detailed in `CORE_TEST_EXECUTION_REPORT.md`. The three
   required docs are the detailed architecture/build/symbol evidence.
 
+## Complete static + dynamic distributions and permanent reference (follow-up)
+
+- Worktree `/home/igor/Dev/qt5-worktrees/core-static-dynamic-reference`,
+  branch `agent/core-static-dynamic-reference`, base `dev` @ `25ca3413`.
+- Added `QTRUST_BUILD_SHARED` / `QTRUST_BUILD_STATIC` (both `ON` by default)
+  and explicit exported targets `QTRust::CoreShared` and `QTRust::CoreStatic`.
+  `QTRust::Core` remains as a forwarding compatibility target.
+- The shared DSO is unchanged architecturally (one DSO, private whole-archive
+  Rust runtime, version script, SONAME/RUNPATH); consumers now link
+  `QTRust::CoreShared`.
+- The static distribution is a **single merged** `libqtrust_qtcore.a`: C++
+  compatibility objects are archived and the same Cargo `libqt_core.a` is
+  appended with `ar -M ADDLIB` in a POST_BUILD step
+  (`cmake/QTRustMergeStatic.cmake`). `QTRust::CoreStatic` propagates
+  `QTRUST_QT_CORE_STATIC`, `Threads::Threads` and `${CMAKE_DL_LIBS}`, and the
+  package config calls `find_dependency(Threads)`. An `OBJECT_DEPENDS` link
+  keeps the merged archive correct on Rust-only incremental rebuilds.
+- Added the permanent reference application in
+  `rust-qt/examples/core-reference/` with the same sources built as
+  `core_reference_shared` and `core_reference_static`; both report
+  164 PASS / 0 FAIL / 4 explained SKIP and produce identical output.
+- Duplicated the eight C++ component tests as `*_static` variants, added
+  `static_link_dependency_check`, `installed_static_consumer_check`, and
+  `core_reference_parity_check`. Release and Debug now register 24 CTests
+  (all passing); shared-only (12), static-only (11) and differential
+  (1 of 24) configurations were also built and tested.
+- Documentation added: `CORE_DISTRIBUTION.md`,
+  `CORE_REFERENCE_APPLICATION.md`; updated `rust-qt/docs/BUILDING.md`,
+  `CORE_TESTING.md`, `DYNAMIC_LIBRARY_BUILDING.md`, this file and
+  `CORE_FOUNDATION_TEST_MATRIX.md`.
+
 ## Remaining blockers / limitations
 
 - `qmetatype_test`: all 29 checks pass on `dev` after `7bb54f8b` aligned the
@@ -116,3 +147,10 @@ Notes:
   Rust staticlib is not instrumented by the CMake sanitizer flags.
 - Named time zones, `QTimeZone` and DST behavior remain unsupported and
   untested.
+- Newly observed functional defect (outside this build task):
+  `QByteArray::append_slice()` reserves capacity without resizing the Rust
+  vector, so `QByteArray b("a"); b.append("bc"); b.append('d');` panics with
+  `index out of bounds` in `qbytearray.rs`. The reference application avoids
+  this ordering, records it as a documented SKIP, and
+  `CORE_DISTRIBUTION.md` gives the reproduction. No functional implementation
+  was changed here.

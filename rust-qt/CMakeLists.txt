@@ -19,6 +19,21 @@ else()
     set(_qtrust_test_build_rpath "$ORIGIN/lib")
 endif()
 
+# ── Distribution formats ──────────────────────────────────────────────
+#
+# Both formats are built from the same C++ compatibility sources and the same
+# Cargo-produced Rust staticlib.  They are alternative ways to consume exactly
+# the same implementation; an executable must link only one of them.
+option(QTRUST_BUILD_SHARED "Build the QTRust::CoreShared dynamic library" ON)
+option(QTRUST_BUILD_STATIC "Build the QTRust::CoreStatic static library" ON)
+option(QTRUST_BUILD_REFERENCE_EXAMPLES
+       "Build the permanent core-reference example in both selected formats" ON)
+
+if(NOT QTRUST_BUILD_SHARED AND NOT QTRUST_BUILD_STATIC)
+    message(FATAL_ERROR
+        "At least one of QTRUST_BUILD_SHARED / QTRUST_BUILD_STATIC must be ON")
+endif()
+
 # ── Optional test configurations ─────────────────────────────────────
 
 option(QTRUST_ENABLE_ASAN "Enable AddressSanitizer for C++ targets" OFF)
@@ -202,13 +217,6 @@ add_custom_target(QtRustLibs ALL
 
 find_package(Threads REQUIRED)
 
-# ── Primary shared library: libqtrust_qtcore.so ───────────────────────
-#
-# One consumer-facing DSO contains the C++ compatibility wrappers and the
-# complete Rust qt-core runtime.  The Rust static archive is embedded with
-# whole-archive semantics as a PRIVATE link dependency; no consumer target
-# links libqt_core.a directly.
-
 set(QTRUST_QT_CORE_SOURCES
     cpp/qtcore/src/qbytearray_compat.cpp
     cpp/qtcore/src/qstring_compat.cpp
@@ -217,12 +225,23 @@ set(QTRUST_QT_CORE_SOURCES
     cpp/qtcore/src/qvariant_compat.cpp
 )
 
+# ── Shared distribution: libqtrust_qtcore.so ──────────────────────────
+#
+# One consumer-facing DSO contains the C++ compatibility wrappers and the
+# complete Rust qt-core runtime.  The Rust static archive is embedded with
+# whole-archive semantics as a PRIVATE link dependency; no consumer target
+# links libqt_core.a directly.
+
+if(QTRUST_BUILD_SHARED)
 add_library(qtrust_qtcore SHARED ${QTRUST_QT_CORE_SOURCES})
+add_library(QTRust::CoreShared ALIAS qtrust_qtcore)
+# Backward-compatible alias.  Installed packages provide the same name as an
+# INTERFACE target forwarding to QTRust::CoreShared.
 add_library(QTRust::Core ALIAS qtrust_qtcore)
 
 set_target_properties(qtrust_qtcore PROPERTIES
     OUTPUT_NAME qtrust_qtcore
-    EXPORT_NAME Core
+    EXPORT_NAME CoreShared
     VERSION ${PROJECT_VERSION}
     SOVERSION 1
     CXX_VISIBILITY_PRESET hidden
@@ -354,62 +373,166 @@ if(UNIX AND NOT APPLE)
                 "${_qtrust_map_probe_bin}"
                 "${_qtrust_map_probe_map}")
 endif()
+endif() # QTRUST_BUILD_SHARED
+
+# ── Static distribution: libqtrust_qtcore.a ──────────────────────────
+#
+# A CMake STATIC target alone would NOT absorb libqt_core.a: CMake archives
+# only the C++ object files listed in the target.  We therefore build the C++
+# compatibility objects into libqtrust_qtcore.a and, in a POST_BUILD step,
+# merge the Cargo-produced Rust staticlib into that same archive with the
+# archiver's MRI/ADDLIB facility.  The result is one self-contained archive:
+# downstream consumers only see QTRust::CoreStatic and never learn about
+# libqt_core.a, Cargo, or the Rust target directory.
+#
+# Both distributions embed the *same* libqt_core.a produced by the single
+# QtRustLibs custom target, so there is only one Rust implementation.
+
+if(QTRUST_BUILD_STATIC)
+# Make the archive (and therefore the merge POST_BUILD step) stale whenever
+# Cargo rebuilds libqt_core.a.  Without this, a Rust-only change would leave
+# the previous Rust objects embedded in libqtrust_qtcore.a.
+set_source_files_properties(cpp/qtcore/src/qmetatype_compat.cpp PROPERTIES
+    OBJECT_DEPENDS "${QTRUST_RUST_STAMP}")
+
+add_library(qtrust_qtcore_static STATIC ${QTRUST_QT_CORE_SOURCES})
+add_library(QTRust::CoreStatic ALIAS qtrust_qtcore_static)
+
+set_target_properties(qtrust_qtcore_static PROPERTIES
+    OUTPUT_NAME qtrust_qtcore
+    EXPORT_NAME CoreStatic
+    POSITION_INDEPENDENT_CODE ON
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lib"
+)
+
+# QTRUST_QT_CORE_STATIC disables __declspec(dllimport) on Windows and makes
+# the public visibility annotations harmless for a static archive.  It is
+# PUBLIC so installed consumers compile the headers the same way.
+target_compile_definitions(qtrust_qtcore_static PUBLIC QTRUST_QT_CORE_STATIC)
+target_include_directories(qtrust_qtcore_static PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/cpp/qtcore/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_compile_features(qtrust_qtcore_static PUBLIC cxx_std_20)
+target_compile_options(qtrust_qtcore_static PRIVATE
+    $<$<CXX_COMPILER_ID:GNU>:-Wall -Wextra -Wpedantic>
+    $<$<CXX_COMPILER_ID:Clang>:-Wall -Wextra -Wpedantic>
+)
+
+add_dependencies(qtrust_qtcore_static QtRustLibs)
+
+# System libraries required by the embedded Rust runtime must be propagated to
+# the final executable for the static distribution (PRIVATE would be enough
+# for the shared DSO, but not here).
+target_link_libraries(qtrust_qtcore_static PUBLIC
+    Threads::Threads
+    ${CMAKE_DL_LIBS}
+)
+
+if(MSVC)
+    set(_qtrust_ar_style "msvc")
+else()
+    set(_qtrust_ar_style "mri")
+endif()
+
+add_custom_command(TARGET qtrust_qtcore_static POST_BUILD
+    COMMAND "${CMAKE_COMMAND}"
+        "-DARCHIVE=$<TARGET_FILE:qtrust_qtcore_static>"
+        "-DEXTRA_ARCHIVE=${RUST_CORE_LIB}"
+        "-DAR=${CMAKE_AR}"
+        "-DTOOL_STYLE=${_qtrust_ar_style}"
+        "-DMRI_FILE=$<TARGET_FILE_DIR:qtrust_qtcore_static>/qtrust_static_merge.mri"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/QTRustMergeStatic.cmake"
+    COMMENT "Merging Rust qt-core runtime into the C++ static archive"
+    VERBATIM
+)
+endif() # QTRUST_BUILD_STATIC
 
 # ── Test targets ─────────────────────────────────────────────────────
 
-function(qtrust_add_cpp_test target)
-    if(ARGC GREATER 1)
-        set(sources ${ARGN})
+set(QTRUST_CPP_TEST_NAMES
+    qbytearray_test qstring_test qdatetime_test qmetatype_test qvariant_test
+    core_integration_test qobject_test runtime_state_test)
+
+function(qtrust_test_sources out base)
+    if(base STREQUAL "runtime_state_test")
+        set(${out} tests/cpp/runtime_state_test.cpp
+                   tests/cpp/runtime_state_peer.cpp PARENT_SCOPE)
     else()
-        set(sources tests/cpp/${target}.cpp)
+        set(${out} tests/cpp/${base}.cpp PARENT_SCOPE)
     endif()
+endfunction()
+
+function(qtrust_add_cpp_test target link_target)
+    qtrust_test_sources(sources "${ARGN}")
     add_executable(${target} ${sources})
-    target_link_libraries(${target} PRIVATE qtrust_qtcore)
+    target_link_libraries(${target} PRIVATE ${link_target})
     target_compile_features(${target} PRIVATE cxx_std_20)
-    set_target_properties(${target} PROPERTIES
-        BUILD_RPATH "${_qtrust_test_build_rpath}"
-    )
+    if(link_target STREQUAL "qtrust_qtcore")
+        set_target_properties(${target} PROPERTIES
+            BUILD_RPATH "${_qtrust_test_build_rpath}")
+    endif()
     if(BUILD_TESTING)
         add_test(NAME ${target} COMMAND ${target})
         set_tests_properties(${target} PROPERTIES LABELS "qtcore")
     endif()
 endfunction()
 
-qtrust_add_cpp_test(qbytearray_test)
-qtrust_add_cpp_test(qstring_test)
-qtrust_add_cpp_test(qdatetime_test)
-qtrust_add_cpp_test(qmetatype_test)
-qtrust_add_cpp_test(qvariant_test)
-qtrust_add_cpp_test(core_integration_test)
-qtrust_add_cpp_test(qobject_test)
-qtrust_add_cpp_test(runtime_state_test
-    tests/cpp/runtime_state_test.cpp
-    tests/cpp/runtime_state_peer.cpp)
+if(QTRUST_BUILD_SHARED)
+    foreach(_qtrust_test IN LISTS QTRUST_CPP_TEST_NAMES)
+        qtrust_add_cpp_test(${_qtrust_test} qtrust_qtcore ${_qtrust_test})
+    endforeach()
+endif()
+
+if(QTRUST_BUILD_STATIC)
+    foreach(_qtrust_test IN LISTS QTRUST_CPP_TEST_NAMES)
+        qtrust_add_cpp_test(${_qtrust_test}_static qtrust_qtcore_static
+                            ${_qtrust_test})
+    endforeach()
+endif()
 
 # Verify that test executables dynamically link libqtrust_qtcore.so and never
 # a system QtCore library or the internal Rust static archive.  The Linux
 # checks parse ELF dynamic sections and GNU-style SONAME/symlink layouts.
 if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    add_test(NAME link_dependency_check
-        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_link_dependencies.sh
-                $<TARGET_FILE:qtrust_qtcore>
-                $<TARGET_FILE:qbytearray_test>
-                $<TARGET_FILE:qstring_test>
-                $<TARGET_FILE:qmetatype_test>
-                $<TARGET_FILE:qvariant_test>
-                $<TARGET_FILE:qdatetime_test>
-                $<TARGET_FILE:qobject_test>
-                $<TARGET_FILE:core_integration_test>
-                $<TARGET_FILE:runtime_state_test>)
-    set_tests_properties(link_dependency_check PROPERTIES
-        LABELS "infrastructure")
+    if(QTRUST_BUILD_SHARED)
+        add_test(NAME link_dependency_check
+            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_link_dependencies.sh
+                    $<TARGET_FILE:qtrust_qtcore>
+                    $<TARGET_FILE:qbytearray_test>
+                    $<TARGET_FILE:qstring_test>
+                    $<TARGET_FILE:qmetatype_test>
+                    $<TARGET_FILE:qvariant_test>
+                    $<TARGET_FILE:qdatetime_test>
+                    $<TARGET_FILE:qobject_test>
+                    $<TARGET_FILE:core_integration_test>
+                    $<TARGET_FILE:runtime_state_test>)
+        set_tests_properties(link_dependency_check PROPERTIES
+            LABELS "infrastructure")
 
-    add_test(NAME dynamic_library_elf_check
-        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_dynamic_library.sh
-                $<TARGET_FILE:qtrust_qtcore>
-                "${QTRUST_LINK_MAP_FILE}")
-    set_tests_properties(dynamic_library_elf_check PROPERTIES
-        LABELS "infrastructure")
+        add_test(NAME dynamic_library_elf_check
+            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_dynamic_library.sh
+                    $<TARGET_FILE:qtrust_qtcore>
+                    "${QTRUST_LINK_MAP_FILE}")
+        set_tests_properties(dynamic_library_elf_check PROPERTIES
+            LABELS "infrastructure")
+    endif()
+
+    if(QTRUST_BUILD_STATIC)
+        add_test(NAME static_link_dependency_check
+            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_static_dependencies.sh
+                    $<TARGET_FILE:qtrust_qtcore_static>
+                    $<TARGET_FILE:qbytearray_test_static>
+                    $<TARGET_FILE:qstring_test_static>
+                    $<TARGET_FILE:qmetatype_test_static>
+                    $<TARGET_FILE:qvariant_test_static>
+                    $<TARGET_FILE:qdatetime_test_static>
+                    $<TARGET_FILE:qobject_test_static>
+                    $<TARGET_FILE:core_integration_test_static>
+                    $<TARGET_FILE:runtime_state_test_static>)
+        set_tests_properties(static_link_dependency_check PROPERTIES
+            LABELS "infrastructure")
+    endif()
 
     if(NOT (QTRUST_ENABLE_ASAN OR QTRUST_ENABLE_UBSAN OR QTRUST_ENABLE_TSAN))
         # The installed consumer is built as a normal downstream project with
@@ -417,21 +540,43 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
         # need their sanitizer runtime linked into the consumer, which a
         # production package deliberately does not propagate; the consumer
         # package check therefore runs in non-sanitized builds.
-        add_test(NAME installed_consumer_check
-            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_installed_consumer.sh
-                    --cmake ${CMAKE_COMMAND}
-                    --build-dir ${CMAKE_CURRENT_BINARY_DIR}
-                    --source-dir ${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer
-                    --dev-source-dir ${CMAKE_CURRENT_SOURCE_DIR}
-                    --config $<CONFIG>)
-        set_tests_properties(installed_consumer_check PROPERTIES
-            LABELS "infrastructure")
+        if(QTRUST_BUILD_SHARED)
+            add_test(NAME installed_consumer_check
+                COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_installed_consumer.sh
+                        --cmake ${CMAKE_COMMAND}
+                        --build-dir ${CMAKE_CURRENT_BINARY_DIR}
+                        --source-dir ${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer
+                        --dev-source-dir ${CMAKE_CURRENT_SOURCE_DIR}
+                        --variant shared
+                        --config $<CONFIG>)
+            set_tests_properties(installed_consumer_check PROPERTIES
+                LABELS "infrastructure")
+        endif()
+
+        if(QTRUST_BUILD_STATIC)
+            add_test(NAME installed_static_consumer_check
+                COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_installed_consumer.sh
+                        --cmake ${CMAKE_COMMAND}
+                        --build-dir ${CMAKE_CURRENT_BINARY_DIR}
+                        --source-dir ${CMAKE_CURRENT_SOURCE_DIR}/tests/installed_consumer
+                        --dev-source-dir ${CMAKE_CURRENT_SOURCE_DIR}
+                        --variant static
+                        --config $<CONFIG>)
+            set_tests_properties(installed_static_consumer_check PROPERTIES
+                LABELS "infrastructure")
+        endif()
     endif()
+endif()
+
+# ── Permanent reference application (same sources, both formats) ─────
+
+if(QTRUST_BUILD_REFERENCE_EXAMPLES)
+    add_subdirectory(examples/core-reference)
 endif()
 
 # ── Optional differential testing against a reference Qt 6 ──────────
 
-if(QTRUST_ENABLE_DIFFERENTIAL)
+if(QTRUST_ENABLE_DIFFERENTIAL AND QTRUST_BUILD_SHARED)
     if(QTRUST_REFERENCE_QT_DIR)
         list(PREPEND CMAKE_PREFIX_PATH "${QTRUST_REFERENCE_QT_DIR}")
     endif()
@@ -464,16 +609,28 @@ endif()
 
 # ── Installation / package export ────────────────────────────────────
 
-install(TARGETS qtrust_qtcore
-    EXPORT QTRustCoreTargets
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-)
+if(QTRUST_BUILD_SHARED)
+    install(TARGETS qtrust_qtcore
+        EXPORT QTRustCoreTargets
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    )
+endif()
 
-# The installed tree contains headers and the shared library only; the Rust
-# static archive and C++ wrapper objects remain build-time implementation
-# details of libqtrust_qtcore.
+if(QTRUST_BUILD_STATIC)
+    install(TARGETS qtrust_qtcore_static
+        EXPORT QTRustCoreTargets
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    )
+endif()
+
+# The installed tree contains the public headers and the selected
+# distribution(s).  The unmerged Cargo archive (libqt_core.a) and Cargo target
+# directory stay build-time implementation details; libqtrust_qtcore.a is a
+# single merged archive that already contains the complete Rust runtime.
 install(DIRECTORY cpp/qtcore/include/QtCore
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
     PATTERN "*_test.cpp" EXCLUDE
@@ -512,7 +669,16 @@ message(STATUS "  Rust static archive: ${RUST_CORE_LIB}")
 message(STATUS "  Include path: ${CMAKE_CURRENT_SOURCE_DIR}/cpp/qtcore/include")
 message(STATUS "  Output library: ${CMAKE_CURRENT_BINARY_DIR}/lib")
 message(STATUS "  Crates built: qt-ffi, qt-core")
-message(STATUS "  CMake package: QTRustCore (target QTRust::Core)")
+message(STATUS "  CMake package: QTRustCore")
+if(QTRUST_BUILD_SHARED)
+    message(STATUS "  Shared target: QTRust::CoreShared (libqtrust_qtcore.so.1.0.0)")
+endif()
+if(QTRUST_BUILD_STATIC)
+    message(STATUS "  Static target: QTRust::CoreStatic (libqtrust_qtcore.a, merged Rust runtime)")
+endif()
+if(QTRUST_BUILD_REFERENCE_EXAMPLES)
+    message(STATUS "  Reference example: core_reference_shared / core_reference_static")
+endif()
 if(QTRUST_LINK_MAP_GENERATED)
     message(STATUS "  Linker map: ${QTRUST_LINK_MAP_FILE}")
 else()

@@ -1,10 +1,12 @@
 # Dynamic Library Building, Installation, and Packaging
 
 This document explains how to build the shared `libqtrust_qtcore` library, how
-the CMake target is exported as `QTRust::Core`, how to use an installed package,
-and which configurations were validated on Linux. Architectural rationale is in
-[`DYNAMIC_LIBRARY_ARCHITECTURE.md`](DYNAMIC_LIBRARY_ARCHITECTURE.md); symbol
-and ELF evidence is in
+the CMake target is exported as `QTRust::CoreShared` (with `QTRust::Core` kept
+as a compatibility alias), how to use an installed package, and which
+configurations were validated on Linux. The companion static distribution is
+documented in [`CORE_DISTRIBUTION.md`](CORE_DISTRIBUTION.md); architectural
+rationale is in [`DYNAMIC_LIBRARY_ARCHITECTURE.md`](DYNAMIC_LIBRARY_ARCHITECTURE.md);
+symbol and ELF evidence is in
 [`DYNAMIC_LIBRARY_SYMBOLS.md`](DYNAMIC_LIBRARY_SYMBOLS.md).
 
 ## Quick start
@@ -23,11 +25,14 @@ The build produces:
 build/rust-qt/lib/libqtrust_qtcore.so         # development symlink
 build/rust-qt/lib/libqtrust_qtcore.so.1       # SONAME symlink
 build/rust-qt/lib/libqtrust_qtcore.so.1.0.0   # ELF shared object
+build/rust-qt/lib/libqtrust_qtcore.a          # merged static archive (static ON)
 ```
 
 The Rust static archive (`rust-qt/target/{release,debug}/libqt_core.a`) is a
-build-time input only. No installed or consumer-facing artifact links a static
-archive directly.
+build-time input only for the DSO. It is merged into `libqtrust_qtcore.a` for
+the static distribution; no consumer links the Cargo archive directly.
+Use `-DQTRUST_BUILD_SHARED=OFF` or `-DQTRUST_BUILD_STATIC=OFF` to build only
+one format.
 
 Installed consumer example:
 
@@ -39,7 +44,8 @@ cmake --install build/rust-qt --prefix /opt/qtrust
 find_package(QTRustCore CONFIG REQUIRED)
 
 add_executable(my_app main.cpp)
-target_link_libraries(my_app PRIVATE QTRust::Core)
+target_link_libraries(my_app PRIVATE QTRust::CoreShared)
+# For a static consumer use QTRust::CoreStatic instead (never both).
 ```
 
 `Find`/`CONFIG` resolution expects `CMAKE_PREFIX_PATH` (or the CMake package
@@ -52,7 +58,7 @@ path) to include the install prefix; the package install directory is
 |---|---|
 | Minimum CMake | Remains `cmake_minimum_required(VERSION 3.16)`; verified with CMake 3.16.8 and CMake 4.2 |
 | Project/version | `project(QtRust VERSION 1.0.0 ...)`, library `VERSION 1.0.0`, `SOVERSION 1` |
-| Library type | `add_library(qtrust_qtcore SHARED ...)`; alias `QTRust::Core`; exported target name `Core` under namespace `QTRust::` |
+| Library type | `add_library(qtrust_qtcore SHARED ...)`; aliases `QTRust::CoreShared` and `QTRust::Core`; exported target name `CoreShared` under namespace `QTRust::` |
 | Public interface | `PUBLIC` build/install include directories, `PUBLIC cxx_std_20`; target export/install rules |
 | Visibility | `CXX_VISIBILITY_PRESET hidden`, `VISIBILITY_INLINES_HIDDEN ON`, `POSITION_INDEPENDENT_CODE ON`; public declarations use `QTRUST_EXPORT`; Linux version script restricts exports |
 | Whole archive | CMake >=3.24 uses `$<LINK_LIBRARY:WHOLE_ARCHIVE,${RUST_CORE_LIB}>`; portable fallback uses `-Wl,--whole-archive`/`--no-whole-archive` on ELF, `-Wl,-force_load,` on Apple, `/WHOLEARCHIVE:` on MSVC. `QTRUST_FORCE_WHOLE_ARCHIVE_FALLBACK=ON` forces the fallback for testing |
@@ -64,8 +70,8 @@ path) to include the install prefix; the package install directory is
 | RUNPATH | `CMAKE_BUILD_RPATH_USE_ORIGIN ON`; library `INSTALL_RPATH "$ORIGIN"` with `INSTALL_RPATH_USE_LINK_PATH OFF`; on Unix `BUILD_WITH_INSTALL_RPATH ON` so build and staged install both have clean `$ORIGIN` (no empty `$ORIGIN:` trailing entry); test executables use `$ORIGIN/lib` |
 | Linker map | A configure-time probe detects whether the active linker supports `-Map`; if supported, options generate `${CMAKE_CURRENT_BINARY_DIR}/qtrust_qtcore.map`. Wild/mold configurations without `-Map` still build; GNU BFD generates and is verified |
 | Sanitizers | Existing ASan/UBSan/TSan options retained. On Clang/Linux, `-shared-libsan` is added and matching shared runtime DSOs are copied next to the library; install-consumer test is omitted in sanitizer builds because a production package must not propagate sanitizer link flags |
-| Tests/CTest | Added `runtime_state_test`, `dynamic_library_elf_check`, `installed_consumer_check` (non-sanitized); updated `link_dependency_check`; `qobject_test` is a regular CTest target now that the QObject lifecycle is integrated |
-| Installation | `install(TARGETS qtrust_qtcore EXPORT QTRustCoreTargets ...)` to `RUNTIME`/`LIBRARY`/`ARCHIVE` destinations; install public headers and `cmake/QTRustCoreConfig*.cmake`, `QTRustCoreTargets.cmake` |
+| Tests/CTest | Added `runtime_state_test`, `dynamic_library_elf_check`, `installed_consumer_check` (non-sanitized), `*_static` test variants, `static_link_dependency_check`, `installed_static_consumer_check` and the reference-application checks; `qobject_test` is a regular CTest target now that the QObject lifecycle is integrated |
+| Installation | `install(TARGETS qtrust_qtcore [qtrust_qtcore_static] EXPORT QTRustCoreTargets ...)` to `RUNTIME`/`LIBRARY`/`ARCHIVE` destinations; install public headers and `cmake/QTRustCoreConfig*.cmake`, `QTRustCoreTargets.cmake`; config resolves `Threads` for the static target |
 | Differential testing | Existing optional `core_value_diff_rust` links `qtrust_qtcore`; reference binary intentionally links `Qt6::Core` |
 
 ### Whole-archive behavior on CMake 3.16

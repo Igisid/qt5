@@ -1,9 +1,14 @@
 # Building and Testing Qt Rust Foundation
 
-> **Current workflow:** The consumer artifact is the shared library
-> `libqtrust_qtcore.so.1.0.0` (CMake target/package `QTRust::Core`). The Rust
-> crate builds a static archive as an internal input, which is embedded
-> privately with whole-archive semantics into the shared library. See
+> **Current workflow:** Two consumer artifacts are produced from the same
+> implementation: the shared library `libqtrust_qtcore.so.1.0.0`
+> (`QTRust::CoreShared`) and the single merged static archive
+> `libqtrust_qtcore.a` (`QTRust::CoreStatic`). The Rust crate builds one
+> static archive as an internal input; it is embedded privately with
+> whole-archive semantics into the shared library and merged into the static
+> archive with the archiver's MRI/ADDLIB facility. `QTRust::Core` remains as a
+> compatibility forwarding target. See
+> [`CORE_DISTRIBUTION.md`](../../CORE_DISTRIBUTION.md) for the full architecture,
 > [`CORE_TESTING.md`](../../CORE_TESTING.md) for the complete test workflow,
 > [`DYNAMIC_LIBRARY_ARCHITECTURE.md`](../../DYNAMIC_LIBRARY_ARCHITECTURE.md)
 > for architecture, [`DYNAMIC_LIBRARY_BUILDING.md`](../../DYNAMIC_LIBRARY_BUILDING.md)
@@ -71,13 +76,36 @@ cmake --build build/rust-qt --parallel
 `qtrust_qtcore` is an ELF `DYN` shared object on Linux with SONAME
 `libqtrust_qtcore.so.1`, relocatable RUNPATH `$ORIGIN`, hidden internal
 symbols, and exported public C++ wrappers/FFI under version node
-`QTRUST_QT_CORE_1.0`. No static compatibility library is produced or
-installed.
+`QTRUST_QT_CORE_1.0`.
 
-### 3. Test executables
+### 3. Static library and CMake package
 
-All normal tests link dynamically against `libqtrust_qtcore.so.1` with build
-RUNPATH `$ORIGIN/lib`. They never link `libqt_core.a` or a system Qt Core.
+```bash
+cmake -S rust-qt -B build/rust-qt -DCMAKE_BUILD_TYPE=Release
+cmake --build build/rust-qt --parallel
+
+# Output: build/rust-qt/lib/libqtrust_qtcore.a
+```
+
+`libqtrust_qtcore.a` is a **single merged archive**: CMake first archives the
+C++ compatibility objects, then a POST_BUILD step uses `ar -M` (`ADDLIB`) to
+append every member of the Cargo-produced `libqt_core.a`. This is required
+because merely adding the Rust archive to a CMake STATIC target's link list
+does not merge its contents. The archive is installed and exported as
+`QTRust::CoreStatic`; consumers never reference `libqt_core.a` or Cargo paths.
+`Threads::Threads` and `${CMAKE_DL_LIBS}` are propagated through the target.
+
+### 4. Test executables and reference application
+
+The normal C++ tests are built twice: the existing names (`qbytearray_test`,
+`qstring_test`, ..., `runtime_state_test`) link dynamically against
+`libqtrust_qtcore.so.1` with build RUNPATH `$ORIGIN/lib`; `*_static` variants
+link the merged static archive. Shared tests never link `libqt_core.a` or a
+system Qt Core, and static tests never link the shared DSO.
+
+`core_reference_shared` and `core_reference_static` are built from the same
+sources in `examples/core-reference/`; see
+[`CORE_REFERENCE_APPLICATION.md`](../../CORE_REFERENCE_APPLICATION.md).
 
 ## Build Modes
 
@@ -95,8 +123,9 @@ cmake -S rust-qt -B build/rust-qt-debug -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/rust-qt-debug --parallel
 ```
 Uses Cargo's `debug` profile (`target/debug/libqt_core.a`) and unoptimized C++
-debug flags. Both Debug and Release builds were validated with 11 CTests
-registered and all passing.
+debug flags. Both Debug and Release builds were validated with 24 CTests
+registered and all passing (shared + static components, both installed
+consumers, both reference builds and the parity check).
 
 ## Installation and Downstream Use
 
@@ -109,28 +138,35 @@ Installed layout (paths follow `GNUInstallDirs`):
 ```text
 /opt/qtrust/include/QtCore/...        # public C++ and FFI headers
 /opt/qtrust/include/qt-ffi/...        # FFI status header
-/opt/qtrust/lib*/libqtrust_qtcore.so* # versioned DSO + symlinks
+/opt/qtrust/lib*/libqtrust_qtcore.so* # versioned DSO + symlinks (shared ON)
+/opt/qtrust/lib*/libqtrust_qtcore.a   # merged static archive (static ON)
 /opt/qtrust/lib*/cmake/QTRustCore/    # Config, ConfigVersion, Targets
 ```
 
-No static archive or test sources are installed. Downstream CMake:
+No test/example sources, Cargo archive or build directory is installed.
+Downstream CMake (choose exactly one target per executable):
 
 ```cmake
 find_package(QTRustCore CONFIG REQUIRED)
 
-add_executable(my_app main.cpp)
-target_link_libraries(my_app PRIVATE QTRust::Core)
+add_executable(my_shared_app main.cpp)
+target_link_libraries(my_shared_app PRIVATE QTRust::CoreShared)
+
+add_executable(my_static_app main.cpp)
+target_link_libraries(my_static_app PRIVATE QTRust::CoreStatic)
 ```
 
-Set `CMAKE_PREFIX_PATH` (or `QTRustCore_DIR`) to the install prefix. The
-imported `QTRust::Core` target propagates the installed include directory and
-`cxx_std_20`; it does not propagate the Rust archive or private
-thread/dl dependencies.
+`QTRust::Core` is kept as a compatibility target forwarding to the shared
+target when available. The imported targets propagate the installed include
+directory and `cxx_std_20`; `QTRust::CoreStatic` additionally propagates
+`QTRUST_QT_CORE_STATIC`, `Threads::Threads` and `${CMAKE_DL_LIBS}`. The Rust
+static archive and Cargo paths are never exposed.
 
-The `installed_consumer_check` CTest stages an install and validates an
-independent out-of-source consumer with two executables, repeated runs,
-custom QMetaType registration across translation units, and no
-`LD_LIBRARY_PATH`. See `DYNAMIC_LIBRARY_BUILDING.md` for the complete check.
+`installed_consumer_check` and `installed_static_consumer_check` stage an
+install and validate independent out-of-source consumers with two
+executables, repeated runs, custom QMetaType registration across translation
+units, and no `LD_LIBRARY_PATH`. See `DYNAMIC_LIBRARY_BUILDING.md` and
+`CORE_DISTRIBUTION.md` for details.
 
 ## Running Tests
 
@@ -221,6 +257,11 @@ cargo build --release
 
 ## CMake Options
 
+- `QTRUST_BUILD_SHARED`, `QTRUST_BUILD_STATIC` — distribution format toggles
+  (both `ON` by default; at least one must be `ON`). Disabling one omits its
+  library, its CTest variants and its installed package target.
+- `QTRUST_BUILD_REFERENCE_EXAMPLES` — build `core_reference_shared` /
+  `core_reference_static` from the same sources (default `ON`).
 - `QTRUST_ENABLE_ASAN`, `QTRUST_ENABLE_UBSAN`, `QTRUST_ENABLE_TSAN` — C++
   sanitizer targets; mutually exclusive rules enforced; Clang/Linux
   automatically uses `-shared-libsan` and stages the shared runtime next to the
@@ -249,9 +290,11 @@ and that `RUSTFLAGS` includes PIC (`-C relocation-model=pic`). Inspect the
 link line in `CMakeFiles/qtrust_qtcore.dir/link.txt`.
 
 ### "undefined reference" from a downstream consumer
-Link `QTRust::Core` after `find_package(QTRustCore CONFIG REQUIRED)` and make
-sure `CMAKE_PREFIX_PATH` includes the prefix used for `cmake --install`. See
-`DYNAMIC_LIBRARY_BUILDING.md`.
+Link `QTRust::CoreShared` or `QTRust::CoreStatic` after
+`find_package(QTRustCore CONFIG REQUIRED)` and make sure `CMAKE_PREFIX_PATH`
+includes the prefix used for `cmake --install`. For the static target the
+exported interface also supplies the thread/dl dependencies; do not link
+`libqt_core.a` directly. See `CORE_DISTRIBUTION.md`.
 
 ### Rust compilation errors on `#[unsafe(no_mangle)]`
 This requires Rust 1.78+. If you get this error, update your toolchain:
