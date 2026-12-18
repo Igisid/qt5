@@ -4,34 +4,35 @@
 #include <cstdint>
 #include <limits>
 #include <utility>
+#include <QtCore/QTRUST_EXPORT.h>
 
 extern "C" {
-    void* qdate_new();
-    void* qdate_new_ymd(int y, int m, int d);
-    void* qdate_from_julian_day(std::int64_t jd);
-    void* qdate_clone(void* handle);
-    void  qdate_destroy(void* handle);
-    int   qdate_is_null(void* handle);
-    int   qdate_is_valid(void* handle);
-    int   qdate_year(void* handle);
-    int   qdate_month(void* handle);
-    int   qdate_day(void* handle);
-    int   qdate_day_of_week(void* handle);
-    int   qdate_day_of_year(void* handle);
-    int   qdate_days_in_month(void* handle);
-    int   qdate_days_in_year(void* handle);
-    std::int64_t qdate_to_julian_day(void* handle);
-    void* qdate_add_days(void* handle, std::int64_t days);
-    void* qdate_add_months(void* handle, int months);
-    void* qdate_add_years(void* handle, int years);
-    std::int64_t qdate_days_to(void* handle, void* other);
-    int   qdate_equal(void* a, void* b);
-    int   qdate_compare(void* a, void* b);
-    int   qdate_is_leap_year(int year);
-    int   qdate_is_valid_ymd(int y, int m, int d);
+    QTRUST_EXPORT void* qdate_new();
+    QTRUST_EXPORT void* qdate_new_ymd(int y, int m, int d);
+    QTRUST_EXPORT void* qdate_from_julian_day(std::int64_t jd);
+    QTRUST_EXPORT void* qdate_clone(void* handle);
+    QTRUST_EXPORT void  qdate_destroy(void* handle);
+    QTRUST_EXPORT int   qdate_is_null(void* handle);
+    QTRUST_EXPORT int   qdate_is_valid(void* handle);
+    QTRUST_EXPORT int   qdate_year(void* handle);
+    QTRUST_EXPORT int   qdate_month(void* handle);
+    QTRUST_EXPORT int   qdate_day(void* handle);
+    QTRUST_EXPORT int   qdate_day_of_week(void* handle);
+    QTRUST_EXPORT int   qdate_day_of_year(void* handle);
+    QTRUST_EXPORT int   qdate_days_in_month(void* handle);
+    QTRUST_EXPORT int   qdate_days_in_year(void* handle);
+    QTRUST_EXPORT std::int64_t qdate_to_julian_day(void* handle);
+    QTRUST_EXPORT void* qdate_add_days(void* handle, std::int64_t days);
+    QTRUST_EXPORT void* qdate_add_months(void* handle, int months);
+    QTRUST_EXPORT void* qdate_add_years(void* handle, int years);
+    QTRUST_EXPORT std::int64_t qdate_days_to(void* handle, void* other);
+    QTRUST_EXPORT int   qdate_equal(void* a, void* b);
+    QTRUST_EXPORT int   qdate_compare(void* a, void* b);
+    QTRUST_EXPORT int   qdate_is_leap_year(int year);
+    QTRUST_EXPORT int   qdate_is_valid_ymd(int y, int m, int d);
 }
 
-class QDate {
+class QTRUST_EXPORT QDate {
 public:
     QDate() noexcept : m_handle(qdate_new()) {}
     QDate(int y, int m, int d) noexcept : m_handle(qdate_new_ymd(y, m, d)) {}

@@ -11,6 +11,7 @@
 #define QT_CORE_EXPORT
 #endif
 
+#include <QtCore/QTRUST_EXPORT.h>
 #include <QtCore/QMetaType/QMetaTypeId.h>
 #include <QtCore/QMetaType/qmt_registry.h>
 #include <cstring>
@@ -19,7 +20,7 @@
 
 QT_BEGIN_NAMESPACE
 
-class QMetaType {
+class QTRUST_EXPORT QMetaType {
 public:
     // ── Type enum ──
     enum Type {

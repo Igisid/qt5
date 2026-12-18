@@ -3,6 +3,18 @@
 #include <qt-ffi/QFfiStatus.h>
 
 // ---------------------------------------------------------------------------
+// Rust -> C++ allocation hook used by qobject_new().
+//
+// The Rust qobject_ffi::qobject_new entry point calls back into C++ to allocate
+// the actual QObject instance.  This symbol is deliberately internal (hidden
+// visibility; not part of the public header contract).
+// ---------------------------------------------------------------------------
+extern "C" void *qobject_cpp_new(void *parent)
+{
+    return new QObject(static_cast<QObject *>(parent));
+}
+
+// ---------------------------------------------------------------------------
 // QObject implementation
 // ---------------------------------------------------------------------------
 

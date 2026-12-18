@@ -2,6 +2,7 @@
 #define QTCORE_QDATETIME_H
 
 #include <cstdint>
+#include <QtCore/QTRUST_EXPORT.h>
 #include "QtCore/QDate.h"
 #include "QtCore/QTime.h"
 
@@ -15,37 +16,37 @@ enum TimeSpec {
 }
 
 extern "C" {
-    void* qdatetime_new();
-    void* qdatetime_new_date_time_spec(int year,int month,int day,int hour,int minute,int second,int msec,int spec,int offset_seconds);
-    void* qdatetime_from_msecs_since_epoch(std::int64_t msecs, int spec, int offset_seconds);
-    void* qdatetime_from_secs_since_epoch(std::int64_t secs, int spec, int offset_seconds);
-    void* qdatetime_clone(void* handle);
-    void  qdatetime_destroy(void* handle);
-    int   qdatetime_is_null(void* handle);
-    int   qdatetime_is_valid(void* handle);
-    std::int64_t qdatetime_to_msecs_since_epoch(void* handle);
-    std::int64_t qdatetime_to_secs_since_epoch(void* handle);
-    int   qdatetime_date_year(void* handle);
-    int   qdatetime_date_month(void* handle);
-    int   qdatetime_date_day(void* handle);
-    int   qdatetime_time_hour(void* handle);
-    int   qdatetime_time_minute(void* handle);
-    int   qdatetime_time_second(void* handle);
-    int   qdatetime_time_msec(void* handle);
-    int   qdatetime_time_spec(void* handle);
-    int   qdatetime_offset_from_utc(void* handle);
-    void* qdatetime_add_days(void* handle, std::int64_t days);
-    void* qdatetime_add_months(void* handle, int months);
-    void* qdatetime_add_years(void* handle, int years);
-    void* qdatetime_add_secs(void* handle, std::int64_t secs);
-    void* qdatetime_add_msecs(void* handle, std::int64_t msecs);
-    void* qdatetime_to_utc(void* handle);
-    void* qdatetime_to_offset_from_utc(void* handle, int offset_seconds);
-    void* qdatetime_to_local_time(void* handle);
-    int   qdatetime_equal(void* a, void* b);
+    QTRUST_EXPORT void* qdatetime_new();
+    QTRUST_EXPORT void* qdatetime_new_date_time_spec(int year,int month,int day,int hour,int minute,int second,int msec,int spec,int offset_seconds);
+    QTRUST_EXPORT void* qdatetime_from_msecs_since_epoch(std::int64_t msecs, int spec, int offset_seconds);
+    QTRUST_EXPORT void* qdatetime_from_secs_since_epoch(std::int64_t secs, int spec, int offset_seconds);
+    QTRUST_EXPORT void* qdatetime_clone(void* handle);
+    QTRUST_EXPORT void  qdatetime_destroy(void* handle);
+    QTRUST_EXPORT int   qdatetime_is_null(void* handle);
+    QTRUST_EXPORT int   qdatetime_is_valid(void* handle);
+    QTRUST_EXPORT std::int64_t qdatetime_to_msecs_since_epoch(void* handle);
+    QTRUST_EXPORT std::int64_t qdatetime_to_secs_since_epoch(void* handle);
+    QTRUST_EXPORT int   qdatetime_date_year(void* handle);
+    QTRUST_EXPORT int   qdatetime_date_month(void* handle);
+    QTRUST_EXPORT int   qdatetime_date_day(void* handle);
+    QTRUST_EXPORT int   qdatetime_time_hour(void* handle);
+    QTRUST_EXPORT int   qdatetime_time_minute(void* handle);
+    QTRUST_EXPORT int   qdatetime_time_second(void* handle);
+    QTRUST_EXPORT int   qdatetime_time_msec(void* handle);
+    QTRUST_EXPORT int   qdatetime_time_spec(void* handle);
+    QTRUST_EXPORT int   qdatetime_offset_from_utc(void* handle);
+    QTRUST_EXPORT void* qdatetime_add_days(void* handle, std::int64_t days);
+    QTRUST_EXPORT void* qdatetime_add_months(void* handle, int months);
+    QTRUST_EXPORT void* qdatetime_add_years(void* handle, int years);
+    QTRUST_EXPORT void* qdatetime_add_secs(void* handle, std::int64_t secs);
+    QTRUST_EXPORT void* qdatetime_add_msecs(void* handle, std::int64_t msecs);
+    QTRUST_EXPORT void* qdatetime_to_utc(void* handle);
+    QTRUST_EXPORT void* qdatetime_to_offset_from_utc(void* handle, int offset_seconds);
+    QTRUST_EXPORT void* qdatetime_to_local_time(void* handle);
+    QTRUST_EXPORT int   qdatetime_equal(void* a, void* b);
 }
 
-class QDateTime {
+class QTRUST_EXPORT QDateTime {
 public:
     QDateTime() noexcept : m_handle(qdatetime_new()) {}
 
